@@ -237,6 +237,12 @@ If this project is useful to you, you can support its development:
 - 🌍 **Translations / code:** send a PR for a wrong translation, a new theme or a fix (see
   `CONTRIBUTING.md`).
 
+### Supporters
+
+Thank you to everyone supporting MR Star Control! 💜
+
+_No sponsors yet — [be the first](https://github.com/sponsors/omegaxls)._
+
 ## License
 
 [MIT](LICENSE) © omegaxls
