@@ -239,6 +239,12 @@ Proje hoşuna gittiyse geliştirmeye devam etmem için destek olabilirsin:
 - 🌍 **Çeviri / kod:** yanlış çeviri, yeni tema ya da düzeltme için PR gönder (bkz.
   `CONTRIBUTING.md`).
 
+### Destekçiler
+
+MR Star Control'ü destekleyen herkese teşekkürler! 💜
+
+_Henüz sponsor yok — [ilk sen ol](https://github.com/sponsors/omegaxls)._
+
 ## Lisans
 
 [MIT](LICENSE) © omegaxls
