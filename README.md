@@ -1,0 +1,242 @@
+# MR Star LED — PC control + screen & music ambience
+
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ff69b4?logo=github)](https://github.com/sponsors/omegaxls)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+**English** · [Türkçe](README.tr.md)
+
+![MR Star Control screenshot](screenshot.png)
+
+**MR Star Control** is a standalone Windows app that controls the **MR Star BLE LED strip**
+(advertised as `GATT--DEMO`, e.g. `E4:98:BB:CC:FE:28`) together with your **OpenRGB case lights**
+(tested with ASRock Monster Semruk Z790, 256 LEDs). One dark, rounded window — no Python install,
+no console window, lives in the system tray. Fully bilingual: switch between **Türkçe / English**
+at runtime from the header.
+
+> The strip is single-zone analog RGB, so all LEDs show the same color. Per-LED ambience needs an
+> addressable strip (WS2812B + ESP32/WLED).
+> While the phone app is connected to the strip, the PC cannot connect — close the phone app.
+
+## Features
+
+- **Light:** On/Off (visual off = brightness 0.1%; the device power-off command is never used
+  because this hardware does not wake up from it) and a brightness slider.
+- **Case lights (OpenRGB):** the app talks to the OpenRGB SDK server on TCP 6742. If `OpenRGB.exe`
+  is not running, it is started headless (`--server --server-port 6742`) on demand. Case lights
+  **follow the live strip color**; the card has a status badge, **Case On/Off** and **Sync: On/Off**
+  buttons. A full exit also turns the case lights off (OpenRGB `Off` mode).
+  Close Monster Control Center (`MONSTERRGBLED`) while using OpenRGB, otherwise the device is not
+  found. OpenRGB is searched in common locations, via `OPENRGB_EXE`, `PATH`, or `settings.json` →
+  `"openrgb_exe"`.
+- **Color:** RGB sliders, live preview and a 15-color palette — Red `#FF0000`, Orange `#FF6E14`,
+  **Amber `#FFA000`**, Yellow `#FFFF00`, Lime, Green, **Turquoise `#40E0D0`**, Cyan, Blue, Indigo,
+  Purple, Pink, White, Warm white, Daylight (hover shows the color name on the swatch).
+- **Device effects:** only the 62 named/working modes out of 1–117 are listed (empty slots hidden),
+  with speed (0–100) and direction (forward/reverse).
+- **Themes (PC-rendered, ~30 fps):** every theme is a **seamless loop** — the palette is circular,
+  colors flow in one direction and never jump at the end; brightness only changes with a slow
+  "breath" (no flashes, ~1–3/255 change per frame).
+  - **Dune** — night desert → red/amber → golden sand → night (56 s loop)
+  - **Matrix** — dark green → neon green → dark green (24 s loop)
+  - **Synthwave** — pink → purple → blue → cyan → violet → magenta → pink (44 s loop)
+  - **Ember (Kor)** — dark ember → flame orange → warm yellow → fading embers (26 s loop)
+  - **Ocean (Okyanus)** — deep blue → turquoise → light water blue → deep blue (46 s loop)
+  - **Aurora** — emerald → turquoise → ice blue → purple → lilac → sea green (50 s loop)
+  - Theme speed 0.5×–2.0×; stop with "Back to solid color".
+- **Auto color from screen:** finds the dominant vivid color of the **foreground window**
+  (desktop excluded) or the **full screen** and writes it to the strip. Capture uses
+  DXGI/bettercam with an mss/GDI fallback; no background process or delay. Stops when you pick a
+  color, theme or effect.
+- **Ambience modes:** Window, Game, Movie, Music, Dune, Average, Dominant, Edge — runs in the
+  background (`ambience.py` process; Start/Stop from the card). The Music mode (`music.py`) is
+  smooth: hue moves at most ~45°/s (time constant ~0.55 s), saturation and brightness are
+  exponentially smoothed, beat flash is small (~+12%).
+- **Scenes & playlist:** four built-in scenes (**Game, Movie, Night, Chill**) plus up to four
+  custom scenes. A scene stores the current color, brightness, theme/effect and settings, plus case
+  light sync/on-off. **＋ Save** stores the current state under a name; right-click a custom scene
+  to delete it. **▶ Playlist** cycles through all scenes at the interval set in Settings
+  (default 30 s; paused while night mode / scheduled off is active).
+- **Schedule & night mode:** automatic **off / on** at fixed times, and an optional **night mode**
+  (warm, dim light in the evening; restores the daytime state in the morning). All times are
+  `HH:MM` (24 h) and may cross midnight. The daytime state is remembered so a reboot during night
+  mode does not lose your settings.
+- **Global hotkeys** (work while the app is in the background, toggleable in Settings):
+  - `Ctrl+Alt+L` — lights on / off
+  - `Ctrl+Alt+N` — next theme
+  - `Ctrl+Alt+↑ / ↓` — brightness +10 / −10
+  - `Ctrl+Alt+1 … 4` — apply scene 1–4 (built-in + custom order)
+- **Update check:** on startup (optional) the app asks GitHub Releases for the latest tag; if a
+  newer version exists, a link appears in the footer and opens the release page. Tray menu →
+  *Check for updates* runs the check on demand.
+- **TR / EN:** every label, theme name, effect name, mode, tray menu, dialog and log message is
+  bilingual (`languages.py`, `T("Türkçe", "English")`). The installer asks for the language first.
+- **Live preview:** top-right badge shows the real color being written (HEX) or the ambience mode.
+- **Tray + background:** closing the window (X) minimizes to the tray and keeps controlling the
+  lights (screen tracking, themes, ambience — no freezing at the last color). Click the tray icon or
+  start the app again to bring the window back; only one window can run. Tray menu: **Show
+  Window**, **Lights On / Off**, **Scenes ▸**, **Check for updates**, **Exit (turn lights off)**.
+  A full exit also stops the background ambience and turns the strip off (brightness 1/1000).
+- **Settings:** the **⚙ Settings** button opens the dark dialog for schedule, night mode, global
+  hotkeys, scene playlist interval and update check.
+
+State is stored in `control-settings.json` and the log in `control.log` (next to the exe).
+
+![Settings dialog](screenshot-settings.png)
+
+## Install (Windows)
+
+Download **`MRStarSetup-1.0.0.exe`** from the [Releases](../../releases/latest) page (~83 MB).
+
+- The first wizard page asks for the language (Türkçe / English); the whole wizard follows it.
+- No admin rights needed (`PrivilegesRequired=lowest`): installs to
+  `%LOCALAPPDATA%\Programs\MR Star Control`, with a Start-menu entry and a desktop shortcut
+  (checked by default).
+- The chosen language is written to `language.txt` in the install folder.
+- Before installing/updating, a running `MRStarControl.exe` receives `--cikis` (lights are turned
+  off safely), with `taskkill /F` as fallback; uninstall does the same. `settings.json` is only
+  copied if missing (your settings survive updates).
+- Silent install example:
+  `MRStarSetup-1.0.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\MRStar"`
+
+### Run from source
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\pythonw.exe -W ignore control.py
+```
+
+Language selection: `--dil tr|en` (or `--lang`) > `language.txt` > Windows UI language.
+
+## Ambience app (`ambience.py`)
+
+The ambience process can also run on its own (the control app starts it with
+`MRStarControl.exe --ambiyans --mod <mode>` when packaged):
+
+- **Tray menu:** Status (mode, fps, followed window), **Mode ▸** (window, game, movie, music, dune,
+  average, dominant, edge — saved to `settings.json` and applied instantly), **Pause lights**,
+  **Brightness cap ▸** (25/50/75/100%), **Settings…** (sliders panel: mode, fps, brightness,
+  saturation, smoothing, threshold, minimum brightness, flags, music source), **Exit**.
+- **Desktop helpers:** `start.bat` (hidden, tray icon), `game.bat` (`--mod oyun`),
+  `stop.bat`, `autostart.bat` (creates the `MrStarAmbiyans` scheduled task, starts 20 s after logon
+  with `otomatik_baslat_mod`), `autostart-remove.bat`, `MRStarControl.bat`.
+- **Lock / shutdown / sleep:** on screen lock the strip is turned off and restored when unlocked
+  (`settings.json` → `kilitte_kapat: true`); on shutdown/logoff and before sleep the strip is
+  turned off, and on resume the connection and last color are refreshed.
+- **Power command note:** this strip does not come back from `power off`; everything "off" is
+  brightness 1/1000 (`0x0001`). Brightness scale is 0–1000 (`100% = 1000 = 0x03E8`).
+
+### `settings.json` (ambience)
+
+| Key | Meaning |
+|---|---|
+| `mac` | device address (empty → scan for `GATT--DEMO`; the app also falls back to scanning if the stored address no longer answers) |
+| `mod` | `pencere` / `oyun` / `film` / `muzik` / `dune` / `ortalama` / `baskin` / `kenar` (default `pencere`) |
+| `monitor` | 1 = primary, 2 = second, 0 = all screens |
+| `fps` / `fps_oyun` | updates per second for screen modes (1–60, default 60) |
+| `parlaklik` | brightness cap 0–100 (default 100) |
+| `tam_parlaklik` | `true`: always use the cap in screen modes; `false`: dim with scene brightness |
+| `doygunluk` | color vividness multiplier (1.0–2.0) |
+| `yumusatma` | 0.1–1.0; smaller = softer transitions |
+| `min_parlaklik`, `esik` | minimum brightness (%) and BLE write threshold |
+| `cikista_kapat`, `kilitte_kapat` | turn off on exit / while locked |
+| `muzik_kaynak` | `loopback` = system audio (default), `girdi` = microphone |
+| `muzik_girdi` | input device name fragment (empty = default mic) |
+| `otomatik_baslat_mod` | mode used by the autostart task |
+| `openrgb_exe` | optional full path to `OpenRGB.exe` for case lights |
+
+### Ambience modes
+
+- `pencere` — dominant vivid color of the **foreground window** (desktop excluded; falls back to
+  full screen on the desktop). Followed source is shown in the tray status and `ambience.log`.
+- `oyun` — same window-dominant color, faster reaction and more vivid tone.
+- `film` — **outer 18% edge + dominant color blend**; black bars and gray pixels on the edge are
+  ignored, black scenes keep the last color; smooth full-screen tracking.
+- `muzik` — reacts to **audio**, not the screen: bass (25–250 Hz) red-orange, mids (250–2000 Hz)
+  green, treble (2–10 kHz) blue-purple; brightness rises with volume, short beat flash on bass;
+  silence keeps the last color at minimum brightness. Source: system audio (WASAPI loopback) or mic.
+- `dune` — screen average brightness mapped onto the Arrakis sand palette (dark blue night →
+  red/amber → golden sand), with a light breathing and a subtle spice glint on bright scenes.
+- `ortalama` — average color of the whole screen.
+- `baskin` — most dominant vivid color on the whole screen.
+- `kenar` — outer 18% edge of the whole screen.
+
+Profile note: `oyun`, `film`, `muzik` and `dune` override `doygunluk` / `yumusatma` / `esik` /
+`min_parlaklik` with their own profile; the `parlaklik` cap always applies.
+
+### Performance notes
+
+- Screen capture: DXGI/bettercam + OpenCV (~1–5 ms/frame, 60+ fps); falls back to mss/GDI
+  (~34 ms/frame → ~29 fps ceiling).
+- BLE: 60 frames in 0.51 s without response → ~118 fps transport ceiling (with response 45 ms →
+  22/s; hence `response=False`).
+- Music: 48 kHz, 800-sample blocks (16.7 ms = 60 Hz analysis).
+
+## Command line
+
+- Control app: `MRStarControl.exe` (desktop shortcut / `MRStarControl.bat`) or, for development,
+  `.venv\Scripts\python.exe control.py`
+- Close the control app completely (lights off): `MRStarControl.exe --cikis`
+  (closing the window with X only minimizes to tray)
+- Language: `MRStarControl.exe --dil en` (or `--lang tr`); persistent choice in `language.txt`
+- Build the exe:
+
+  ```powershell
+  .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --windowed `
+    --name MRStarControl --icon mrstar.ico `
+    --hidden-import pystray._win32 --hidden-import PIL.ImageTk --hidden-import PIL._imagingtk `
+    control.py
+  ```
+
+  Copy `dist\MRStarControl.exe` to the project root.
+- Build the installer:
+  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\MRStarSetup.iss` → `release\MRStarSetup-1.0.0.exe`
+  (build/copy the exe first; script: `installer\MRStarSetup.iss`, languages: `installer\lang_tr.txt`,
+  `installer\lang_en.txt`)
+- Ambience standalone: `.venv\Scripts\python.exe ambience.py --mod oyun`
+  (test: `--sure 10 --istatistik --tepsi-yok`)
+- Single-color / protocol test: `.venv\Scripts\python.exe mrstar_cli.py kirmizi`
+  (also `mavi`, `yesil`, `beyaz`, `off`, `on`, `color 255 40 0`, `brightness 100`, `mode water`, `speed 60`)
+
+## Files
+
+- `control.py` — **MR Star Control** main app (color, brightness, effects, themes, scenes, schedule,
+  hotkeys, screen tracking, ambience management, case lights, TR/EN)
+- `hotkeys.py` — Windows global hotkeys (`RegisterHotKey` thread)
+- `updater.py` — GitHub Releases version check
+- `case_lights.py` — OpenRGB SDK client (TCP 6742) + `KasaIsik` background driver
+- `languages.py` — TR/EN infrastructure (`T()`, `language.txt`, `--dil/--lang`)
+- `themes.py` — PC-rendered seamless-loop themes (Dune, Matrix, Synthwave, Ember, Ocean, Aurora)
+- `ambience.py` — ambience main loop, modes, screen capture, lock/sleep, tray
+- `music.py` — music mode audio analysis (loopback / microphone), smoothed color & brightness
+- `tray.py` — ambience tray icon + tkinter settings panel
+- `mrstar.py` / `mrstar_cli.py` / `scan.py` — BLE protocol, CLI and device scan helper
+- `settings.json` — ambience defaults; `control-settings.json` / `control.log` — app state & log
+  (created at runtime, git-ignored)
+- `installer/` — Inno Setup script (`MRStarSetup.iss`) and language files
+- `start.bat`, `game.bat`, `stop.bat`, `stop.vbs`, `start-hidden.vbs`, `autostart*.bat/.ps1`,
+  `MRStarControl.bat` — launchers and autostart helpers
+- `.github/FUNDING.yml`, `LICENSE` (MIT), `CONTRIBUTING.md`
+
+## How it was built (AI disclosure)
+
+This project was developed together with **OpenCode** (an AI coding agent) using the
+**DeepSeek V4.1 Flash 1214** model. Most of the code, tests, UI and documentation were produced by
+this model and verified step by step on real hardware (MR Star LED strip + ASRock Monster Semruk
+Z790 case lights).
+
+## Support
+
+If this project is useful to you, you can support its development:
+
+- ❤️ **GitHub Sponsors:** [github.com/sponsors/omegaxls](https://github.com/sponsors/omegaxls)
+  (one-time or monthly; the **Sponsor** button on the repo comes from `.github/FUNDING.yml`)
+- ⭐ **Star the repo** — it helps visibility.
+- 🐞 **Report bugs / share ideas** via issues (Windows version, device model and the last lines of
+  `control.log` help a lot).
+- 🌍 **Translations / code:** send a PR for a wrong translation, a new theme or a fix (see
+  `CONTRIBUTING.md`).
+
+## License
+
+[MIT](LICENSE) © omegaxls

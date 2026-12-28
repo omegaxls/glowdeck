@@ -1,0 +1,9 @@
+bleak
+mss
+pillow
+bettercam
+opencv-python-headless
+numpy
+pystray
+sounddevice
+soundcard

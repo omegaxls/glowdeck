@@ -1,0 +1,22 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.spec
+
+# Build output
+build/
+dist/
+
+# Release artifacts (download from GitHub Releases)
+release/
+
+# User-specific runtime files
+control-settings.json
+control.log
+ambience.log
+ambience.pid
+language.txt
+
+# Built exe (available in Releases)
+MRStarControl.exe

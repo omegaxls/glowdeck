@@ -1,0 +1,244 @@
+# MR Star LED — PC kontrolü + ekran & müzik ambiyansı
+
+[![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ff69b4?logo=github)](https://github.com/sponsors/omegaxls)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
+
+[English](README.md) · **Türkçe**
+
+![MR Star Control ekran görüntüsü](screenshot.png)
+
+**MR Star Control**, **MR Star BLE LED şeridini** (`GATT--DEMO` olarak görünür, ör.
+`E4:98:BB:CC:FE:28`) **OpenRGB kasa ışıklarınla** (ASRock Monster Semruk Z790 ile test edildi,
+256 LED) birlikte kontrol eden bağımsız bir Windows uygulamasıdır. Tek koyu, yuvarlak köşeli
+pencere — Python kurulumu gerekmez, konsol penceresi açılmaz, sistem tepsisinde yaşar. Tamamen iki
+dilli: başlıktan **Türkçe / English** arasında anında geçebilirsin.
+
+> Şerit tek bölgeli analog RGB'dir; tüm LED'ler aynı rengi gösterir. Bölgesel ambiyans için
+> adreslenebilir şerit (WS2812B + ESP32/WLED) gerekir.
+> Telefondaki MR Star uygulaması şeride bağlıyken PC bağlanamaz; telefon uygulamasını kapat.
+
+## Özellikler
+
+- **Işık:** Aç/Kapat (görünürde kapatma = parlaklık %0,1; cihazın güç kapatma komutu hiç
+  kullanılmaz çünkü bu donanım ondan geri açılmıyor) ve parlaklık sürgüsü.
+- **Kasa ışıkları (OpenRGB):** OpenRGB SDK sunucusuyla TCP 6742 üzerinden konuşur.
+  `OpenRGB.exe` çalışmıyorsa gerektiğinde penceresiz başlatılır (`--server --server-port 6742`).
+  Kasa ışıkları şeridin **canlı rengini takip eder**; kartta durum rozeti, **Kasa Aç/Kapat** ve
+  **Takip: Açık/Kapalı** düğmeleri vardır. Tam çıkışta kasa ışıkları da söndürülür (OpenRGB `Off`
+  modu). Monster Control Center (`MONSTERRGBLED`) açıkken OpenRGB cihazı bulamaz; kapatın.
+  OpenRGB bilinen konumlarda, `OPENRGB_EXE` ortam değişkeninde, `PATH` üzerinde ya da
+  `settings.json` → `"openrgb_exe"` anahtarında aranır.
+- **Renk:** RGB sürgüler, canlı önizleme ve 15 renkli palet — Kırmızı `#FF0000`, Turuncu
+  `#FF6E14`, **Amber `#FFA000`**, Sarı `#FFFF00`, Lime, Yeşil, **Turkuaz `#40E0D0`**, Cyan, Mavi,
+  Çivit, Mor, Pembe, Beyaz, Sıcak beyaz, Gün ışığı (kutunun üzerine gelince rengin adı yazar).
+- **Cihaz efektleri:** 1–117 arasından yalnızca adı bilinen/çalışan 62 mod listelenir (boş
+  aralıklar gizli), hız (0–100) ve yön (ileri/geri).
+- **Temalar (PC'den canlı animasyon, ~30 kare/sn):** Hepsi **kesintisiz döngüdür** — palet
+  daireseldir, renk tek yönde akar ve sona gelince başa sıçramaz; parlaklık yalnızca yavaş bir
+  nefesle değişir (ani parlama/flaş yok, kare başına değişim ~1–3/255).
+  - **Dune** — gece çölü → kızıl/kehribar → altın/güneşli kum → gece (56 sn döngü)
+  - **Matrix** — koyu yeşil → parlak neon yeşil → koyu yeşil (24 sn döngü)
+  - **Synthwave** — pembe → mor → mavi → cyan → menekşe → magenta → pembe (44 sn döngü)
+  - **Kor** — karanlık köz → alev turuncusu → sıcak sarı → sönükleşen kor (26 sn döngü)
+  - **Okyanus** — derin mavi → turkuaz → açık su mavisi → derin mavi (46 sn döngü)
+  - **Aurora** — zümrüt → turkuaz → buz mavisi → mor → leylak → deniz yeşili (50 sn döngü)
+  - Tema hızı 0,5×–2,0×; "Sabit renge dön" ile durdurulur.
+- **Ekrandan otomatik renk:** **Ön plan penceresinin** (masaüstü hariç) ya da **tüm ekranın** en
+  baskın canlı rengini bulur ve şeride yazar. Yakalama DXGI/bettercam, gerekirse mss/GDI yedeği
+  kullanır; arka plan süreci ya da gecikme yoktur. Bir renk, tema veya efekt seçince durur.
+- **Ambiyans modları:** Pencere, Oyun, Film, Müzik, Dune, Ortalama, Baskın, Kenar — arka planda
+  `ambience.py` süreci olarak çalışır (karttan Başlat/Durdur). **Müzik modu** (`music.py`)
+  yumuşaktır: renk tonu saniyede en fazla ~45° kayar (zaman sabiti ~0,55 sn), doygunluk ve
+  parlaklık üstel yumuşatmayla değişir, vuruş parlaması küçüktür (~+%12).
+- **Sahneler ve liste:** Dört hazır sahne (**Oyun, Film, Gece, Rahatla**) ve en fazla dört özel
+  sahne. Bir sahne; güncel rengi, parlaklığı, temayı/efekti, ayarları ve kasa ışıklarının
+  açık/takip durumunu saklar. **＋ Kaydet** güncel durumu bir adla kaydeder; özel sahneleri silmek
+  için sağ tıkla. **▶ Liste** tüm sahneleri Ayarlar'daki aralıkla sırayla uygular (varsayılan 30 sn;
+  gece modu / zamanlanmış kapatma sırasında duraklar).
+- **Zamanlama ve gece modu:** Belirli saatlerde otomatik **kapat / aç** ve isteğe bağlı **gece
+  modu** (akşam sıcak, loş ışık; sabah gündüz durumunu geri yükler). Tüm saatler `SS:DD` (24 saat)
+  biçimindedir ve gece yarısını aşabilir. Gündüz durumu hatırlanır; gece modundayken yeniden
+  başlatmak ayarlarını kaybettirmez.
+- **Global kısayollar** (uygulama arka planda olsa da çalışır; Ayarlar'dan kapatılabilir):
+  - `Ctrl+Alt+L` — ışıkları aç / kapat
+  - `Ctrl+Alt+N` — sonraki tema
+  - `Ctrl+Alt+↑ / ↓` — parlaklık +10 / −10
+  - `Ctrl+Alt+1 … 4` — 1.–4. sahneyi uygula (hazır + özel sırası)
+- **Güncelleme denetimi:** Açılışta (isteğe bağlı) uygulama GitHub Releases'ten son etiketi sorar;
+  daha yeni sürüm varsa alt çubukta bir bağlantı belirir ve sürüm sayfasını açar. Tepsi menüsü →
+  *Güncellemeyi denetle* ile istenince de çalıştırılabilir.
+- **TR / EN:** Her etiket, tema adı, efekt adı, mod, tepsi menüsü, diyalog ve log mesajı iki
+  dillidir (`languages.py`, `T("Türkçe", "English")`). Kurulum sihirbazı ilk soruda dili sorar.
+- **Canlı önizleme:** Sağ üstteki rozet şeride yazılan gerçek rengi (HEX) ya da ambiyans modunu
+  gösterir.
+- **Tepsi + arka plan:** Pencereyi kapatmak (**X**) uygulamayı kapatmaz; sistem tepsisine küçülür
+  ve LED kontrolü (ekran takibi, temalar, ambiyans) kesintisiz sürer (son renkte donmaz). Tepsi
+  simgesine tıklayınca ya da uygulama yeniden başlatılınca pencere geri gelir; aynı anda tek
+  pencere çalışır. Tepsi menüsü: **Pencereyi Göster**, **Işıkları Aç / Kapat**, **Sahneler ▸**,
+  **Güncellemeyi denetle**, **Çıkış (ışıkları kapat)**. Tam çıkışta arka plan ambiyansı da durur ve
+  şerit söner (parlaklık 1/1000).
+- **Ayarlar:** **⚙ Ayarlar** düğmesi zamanlama, gece modu, global kısayollar, sahne listesi aralığı
+  ve güncelleme denetimi için koyu bir pencere açar.
+
+Durum `control-settings.json`, işlem kaydı `control.log` dosyasında (exe'nin yanında) tutulur.
+
+![Ayarlar penceresi](screenshot-settings.png)
+
+## Kurulum (Windows)
+
+[Releases](../../releases/latest) sayfasından **`MRStarSetup-1.0.0.exe`** dosyasını indir (~83 MB).
+
+- İlk sihirbaz sayfası dili sorar (Türkçe / English); sihirbazın tamamı seçilen dilde açılır.
+- Yönetici izni gerekmez (`PrivilegesRequired=lowest`): `%LOCALAPPDATA%\Programs\MR Star Control`
+  klasörüne kurulur; başlat menüsü girdisi ve masaüstü kısayolu (varsayılan işaretli) oluşur.
+- Seçilen dil kurulum klasörüne `language.txt` olarak yazılır.
+- Kurulum/güncelleme öncesi çalışan `MRStarControl.exe`'ye önce `--cikis` gönderilir (ışıklar
+  güvenle kapanır), kapanmazsa `taskkill /F` yedeği devreye girer; kaldırmada da aynı kapatma
+  yapılır. `settings.json` yalnızca yoksa kopyalanır (ayarların güncellemelerden etkilenmez).
+- Sessiz kurulum örneği:
+  `MRStarSetup-1.0.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\MRStar"`
+
+### Kaynak koddan çalıştırma
+
+```powershell
+py -3.12 -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+.venv\Scripts\pythonw.exe -W ignore control.py
+```
+
+Dil seçimi: `--dil tr|en` (ya da `--lang`) > `language.txt` > Windows arayüz dili.
+
+## Ambiyans uygulaması (`ambience.py`)
+
+Ambiyans süreci tek başına da çalışabilir (kontrol uygulaması paketliyken onu
+`MRStarControl.exe --ambiyans --mod <mod>` ile başlatır):
+
+- **Tepsi menüsü:** Durum (mod, fps, takip edilen pencere), **Mod ▸** (pencere, oyun, film, müzik,
+  dune, ortalama, baskın, kenar — `settings.json`a yazılır ve anında uygulanır), **Işıkları
+  duraklat**, **Parlaklık tavanı ▸** (25/50/75/100), **Ayarlar…** (kaydırmalı panel: mod, fps,
+  parlaklık, doygunluk, yumuşatma, eşik, minimum parlaklık, bayraklar, müzik kaynağı), **Çıkış**.
+- **Masaüstü yardımcıları:** `start.bat` (gizli çalışır, tepsi simgesiyle), `game.bat` (`--mod oyun`),
+  `stop.bat`, `autostart.bat` (`MrStarAmbiyans` görevini kurar; oturum açılışından 20 sn sonra
+  `otomatik_baslat_mod` ile başlar), `autostart-remove.bat`, `MRStarControl.bat`.
+- **Kilit / kapanma / uyku:** Ekran kilitlenince şerit kapatılır, kilit açılınca geri gelir
+  (`settings.json` → `kilitte_kapat: true`); kapanma/oturum kapatma ve uyku öncesi şerit söndürülür,
+  uyanınca bağlantı ve son renk tazelenir.
+- **Güç komutu notu:** Bu şerit `power off` sonrası geri açılmaz; "kapalı" görünüm parlaklık
+  1/1000 (`0x0001`) yazılarak yapılır. Parlaklık ölçeği 0–1000'dir (`%100 = 1000 = 0x03E8`).
+
+### `settings.json` (ambiyans)
+
+| Anahtar | Anlamı |
+|---|---|
+| `mac` | cihaz adresi (boş → `GATT--DEMO` taranır; kayıtlı adres yanıt vermezse uygulama isimle taramaya düşer) |
+| `mod` | `pencere` / `oyun` / `film` / `muzik` / `dune` / `ortalama` / `baskin` / `kenar` (varsayılan `pencere`) |
+| `monitor` | 1 = ana ekran, 2 = ikinci ekran, 0 = tüm ekranlar |
+| `fps` / `fps_oyun` | ekran modlarında saniyede güncelleme (1–60, varsayılan 60) |
+| `parlaklik` | parlaklık tavanı 0–100 (varsayılan 100) |
+| `tam_parlaklik` | `true`: ekran modlarında her zaman tavan; `false`: sahne parlaklığına göre kısılır |
+| `doygunluk` | renk canlılığı çarpanı (1.0–2.0) |
+| `yumusatma` | 0.1–1.0; küçük = daha yumuşak geçiş |
+| `min_parlaklik`, `esik` | en düşük parlaklık (%) ve BLE'ye yazım eşiği |
+| `cikista_kapat`, `kilitte_kapat` | çıkışta / kilitliyken şeridi kapat |
+| `muzik_kaynak` | `loopback` = PC'nin çalan sesi (varsayılan), `girdi` = mikrofon |
+| `muzik_girdi` | girdi aygıtı adı parçası (boş = varsayılan mikrofon) |
+| `otomatik_baslat_mod` | otomatik başlatma görevinin kullanacağı mod |
+| `openrgb_exe` | isteğe bağlı: kasa ışıkları için `OpenRGB.exe` tam yolu |
+
+### Ambiyans modları
+
+- `pencere` — **ön plandaki pencerenin** baskın canlı rengi (masaüstü hariç; masaüstündeyken tam
+  ekrana düşer). Takip edilen kaynak tepsi durumunda ve `ambience.log` içinde görünür.
+- `oyun` — aynı pencere baskın rengi; daha hızlı tepki, daha canlı ton.
+- `film` — **dış %18 kenar + baskın renk harmanı**; siyah barlar ve kenardaki gri pikseller
+  sayılmaz, siyah sahnede son renk korunur; yumuşak tam ekran takip.
+- `muzik` — ekranı değil **sesi** dinler: bas (25–250 Hz) kırmızı-turuncu, orta (250–2000 Hz)
+  yeşil, tiz (2–10 kHz) mavi-mor; parlaklık ses seviyesiyle artar, bas vuruşunda kısa parlama;
+  sessizlikte son renk en düşük parlaklıkta korunur. Kaynak: PC'nin çalan sesi (WASAPI loopback)
+  ya da mikrofon.
+- `dune` — ekranın ortalama parlaklığı Arrakis kum paletine eşlenir (koyu lacivert gece →
+  kızıl/kehribar → altın kum); hafif nefes ve parlak sahnelerde ince baharat parıltısı.
+- `ortalama` — tüm ekranın ortalama rengi.
+- `baskin` — tüm ekrandaki en baskın canlı renk.
+- `kenar` — tüm ekranın dış %18 çerçevesi.
+
+Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma` / `esik` /
+`min_parlaklik` değerlerini kendi profiline göre ezer; `parlaklik` tavanı her modda geçerlidir.
+
+### Hız notları
+
+- Ekran yakalama: DXGI/bettercam + OpenCV (~1–5 ms/kare, 60+ fps); olmazsa mss/GDI yedeği
+  (~34 ms/kare → ~29 fps tavan).
+- BLE: yanıtsız yazımda 60 kare 0.51 sn'de iletildi → ~118 kare/sn taşıma tavanı (yanıtlı yazım
+  45 ms → 22/sn; bu yüzden `response=False`).
+- Müzik: 48 kHz, 800 örnekli bloklar (16.7 ms = 60 Hz analiz).
+
+## Komut satırı
+
+- Kontrol uygulaması: `MRStarControl.exe` (masaüstü kısayolu / `MRStarControl.bat`) ya da geliştirme
+  için `.venv\Scripts\python.exe control.py`
+- Kontrol uygulamasını tamamen kapat (ışıklar söner): `MRStarControl.exe --cikis`
+  (pencereyi X ile kapatmak yalnızca tepsiye küçültür)
+- Dil: `MRStarControl.exe --dil en` (ya da `--lang tr`); kalıcı seçim `language.txt`
+- Exe derleme:
+
+  ```powershell
+  .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --windowed `
+    --name MRStarControl --icon mrstar.ico `
+    --hidden-import pystray._win32 --hidden-import PIL.ImageTk --hidden-import PIL._imagingtk `
+    control.py
+  ```
+
+  `dist\MRStarControl.exe` dosyasını proje köküne kopyala.
+- Kurulum paketi:
+  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\MRStarSetup.iss` → `release\MRStarSetup-1.0.0.exe`
+  (önce exe'yi derleyip köke kopyala; betik: `installer\MRStarSetup.iss`, diller:
+  `installer\lang_tr.txt`, `installer\lang_en.txt`)
+- Ambiyans tek başına: `.venv\Scripts\python.exe ambience.py --mod oyun`
+  (test: `--sure 10 --istatistik --tepsi-yok`)
+- Tek renk / protokol testi: `.venv\Scripts\python.exe mrstar_cli.py kirmizi`
+  (ayrıca `mavi`, `yesil`, `beyaz`, `off`, `on`, `color 255 40 0`, `brightness 100`, `mode water`,
+  `speed 60`)
+
+## Dosyalar
+
+- `control.py` — **MR Star Control** ana uygulaması (renk, parlaklık, efekt, tema, sahne,
+  zamanlama, kısayol, ekran takibi, ambiyans yönetimi, kasa ışıkları, TR/EN)
+- `hotkeys.py` — Windows global kısayolları (`RegisterHotKey` iş parçacığı)
+- `updater.py` — GitHub Releases sürüm denetimi
+- `case_lights.py` — OpenRGB SDK istemcisi (TCP 6742) + `KasaIsik` arka plan sürücüsü
+- `languages.py` — TR/EN altyapısı (`T()`, `language.txt`, `--dil/--lang`)
+- `themes.py` — PC taraflı kesintisiz döngülü temalar (Dune, Matrix, Synthwave, Kor, Okyanus, Aurora)
+- `ambience.py` — ambiyans ana döngüsü, modlar, ekran yakalama, kilit/uyku, tepsi
+- `music.py` — müzik modu ses analizi (loopback / mikrofon), yumuşatılmış renk ve parlaklık
+- `tray.py` — ambiyans tepsi simgesi + tkinter ayar paneli
+- `mrstar.py` / `mrstar_cli.py` / `scan.py` — BLE protokolü, CLI ve cihaz tarama yardımcısı
+- `settings.json` — ambiyans varsayılanları; `control-settings.json` / `control.log` — uygulama
+  durumu ve log (çalışırken oluşur, git'e girmez)
+- `installer/` — Inno Setup betiği (`MRStarSetup.iss`) ve dil dosyaları
+- `start.bat`, `game.bat`, `stop.bat`, `stop.vbs`, `start-hidden.vbs`, `autostart*.bat/.ps1`,
+  `MRStarControl.bat` — başlatıcılar ve otomatik başlatma yardımcıları
+- `.github/FUNDING.yml`, `LICENSE` (MIT), `CONTRIBUTING.md`
+
+## Nasıl geliştirildi (AI açıklaması)
+
+Bu proje **OpenCode** (AI kodlama ajanı) ile birlikte geliştirildi; kullanılan model:
+**DeepSeek V4.1 Flash 1214**. Kod, testler, arayüz ve dokümantasyonun büyük kısmı bu model
+tarafından üretildi; her adım gerçek donanımla (MR Star LED şerit + ASRock Monster Semruk Z790
+kasa ışıkları) test edilip doğrulandı.
+
+## Destek Ol
+
+Proje hoşuna gittiyse geliştirmeye devam etmem için destek olabilirsin:
+
+- ❤️ **GitHub Sponsors:** [github.com/sponsors/omegaxls](https://github.com/sponsors/omegaxls)
+  (tek seferlik ya da aylık; depo sayfasındaki **Sponsor** düğmesi `.github/FUNDING.yml` ile gelir)
+- ⭐ **Yıldız ver** — görünürlüğü artırır.
+- 🐞 **Hata bildir / fikir ver:** issue aç (Windows sürümü, cihaz modeli ve `control.log` son
+  satırları çok yardımcı olur).
+- 🌍 **Çeviri / kod:** yanlış çeviri, yeni tema ya da düzeltme için PR gönder (bkz.
+  `CONTRIBUTING.md`).
+
+## Lisans
+
+[MIT](LICENSE) © omegaxls
