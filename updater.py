@@ -9,7 +9,7 @@ import json
 import re
 import urllib.request
 
-SURUM = "1.0.0"
+SURUM = "1.1.0"
 REPO = "omegaxls/mrstar-led"
 SURUM_SAYFASI = f"https://github.com/{REPO}/releases/latest"
 API_ADRESI = f"https://api.github.com/repos/{REPO}/releases/latest"

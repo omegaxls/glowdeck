@@ -9,13 +9,18 @@
 
 **MR Star Control**, **MR Star BLE LED şeridini** (`GATT--DEMO` olarak görünür, ör.
 `E4:98:BB:CC:FE:28`) **OpenRGB kasa ışıklarınla** (ASRock Monster Semruk Z790 ile test edildi,
-256 LED) birlikte kontrol eden bağımsız bir Windows uygulamasıdır. Tek koyu, yuvarlak köşeli
-pencere — Python kurulumu gerekmez, konsol penceresi açılmaz, sistem tepsisinde yaşar. Tamamen iki
-dilli: başlıktan **Türkçe / English** arasında anında geçebilirsin.
+256 LED) birlikte kontrol eden ve desteklenen bir **klavye** (AJAZZ AK820 Pro, 2.4 GHz alıcı ya da
+kablolu) ile **farenin** (Pusat Ghost Pro Wireless) ışıklarını bu renge senkronlayan bağımsız bir
+Windows uygulamasıdır. Tek koyu, yuvarlak köşeli pencere — Python kurulumu gerekmez, konsol
+penceresi açılmaz, sistem tepsisinde yaşar. Tamamen iki dilli: başlıktan **Türkçe / English**
+arasında anında geçebilirsin.
 
 > Şerit tek bölgeli analog RGB'dir; tüm LED'ler aynı rengi gösterir. Bölgesel ambiyans için
 > adreslenebilir şerit (WS2812B + ESP32/WLED) gerekir.
 > Telefondaki MR Star uygulaması şeride bağlıyken PC bağlanamaz; telefon uygulamasını kapat.
+> Şeride eşlenmiş bir telefon (ya da başka bir BLE merkezi) arka planda bağlanırsa şerit kısa süre
+> varsayılan rengine atlayıp geri dönebilir; PC şeridi kontrol ederken o telefonun Bluetooth'unu
+> kapat.
 
 ## Özellikler
 
@@ -25,9 +30,26 @@ dilli: başlıktan **Türkçe / English** arasında anında geçebilirsin.
   `OpenRGB.exe` çalışmıyorsa gerektiğinde penceresiz başlatılır (`--server --server-port 6742`).
   Kasa ışıkları şeridin **canlı rengini takip eder**; kartta durum rozeti, **Kasa Aç/Kapat** ve
   **Takip: Açık/Kapalı** düğmeleri vardır. Tam çıkışta kasa ışıkları da söndürülür (OpenRGB `Off`
-  modu). Monster Control Center (`MONSTERRGBLED`) açıkken OpenRGB cihazı bulamaz; kapatın.
-  OpenRGB bilinen konumlarda, `OPENRGB_EXE` ortam değişkeninde, `PATH` üzerinde ya da
-  `settings.json` → `"openrgb_exe"` anahtarında aranır.
+  modu). Monster Control Center (`MONSTERRGBLED`) ve Monster Tuning (`MonsterTuning.exe`,
+  `AsrSvc.exe` üzerinden ASRock LED kontrolcüsünü meşgul eder) açıkken OpenRGB cihazı bulamaz;
+  kapatın. OpenRGB 0 cihaz bulursa uygulama sunucudan yeniden tarama ister, kendi başlattığı
+  OpenRGB sunucusunu yeniden başlatır (20 sn bekleme) ve **Kasa · Kontrolcü yok
+  (MonsterTuning?)** durumunu gösterip `control.log`a ipucu yazar; MonsterTuning'i kapattıktan
+  sonra cihazın yeniden bulunması için OpenRGB'yi (ya da uygulamayı) yeniden başlatın. OpenRGB
+  bilinen konumlarda, `OPENRGB_EXE` ortam değişkeninde, `PATH` üzerinde ya da `settings.json` →
+  `"openrgb_exe"` anahtarında aranır (`settings.json` yolu paketli exe'de de exe'nin yanından
+  çözülür).
+- **Klavye ve fare ışıkları:** **AJAZZ AK820 Pro** (2.4 GHz alıcı `0C45:FDFD`, kullanım sayfası
+  `FF60`, arayüz 3; kablolu `0C45:8009/800A` yedeği) ve **Pusat Ghost Pro Wireless** (CompX
+  `3554:F512`) ışıklarını şeridin canlı rengiyle eşler — sabit renk modu, aynı RGB, cihazın kendi
+  parlaklık/hız değerleri, flash'a yazım yok (fare LED çerçevesi 3 saniyede en fazla bir kez ve
+  renk 12 RGB'den fazla değişince gönderilir; farenin özgün LED baytları
+  `peripheral-backup.json` dosyasına kaydedilir). Işık kartında **Klavye + Fare · Bağlı** satırı
+  ile **Klavye: Açık/Kapalı** ve **Fare: Açık/Kapalı** senkron düğmeleri vardır; tam çıkışta
+  klavye ve fare ışıkları da söndürülür. `hidapi` gerekir (kurulum paketinde/exe'de gömülüdür).
+  Klavye/fare üretici yazılımları (`DeviceDriver.exe`, `Mouse Drive Beta.exe`) HID cihazı için
+  kısa süre yarışabilir — bir yeniden deneme yeterlidir; uyuyan kablosuz fare sessizce beklenir ve
+  uyandığında yeniden yakalanır.
 - **Renk:** RGB sürgüler, canlı önizleme ve 15 renkli palet — Kırmızı `#FF0000`, Turuncu
   `#FF6E14`, **Amber `#FFA000`**, Sarı `#FFFF00`, Lime, Yeşil, **Turkuaz `#40E0D0`**, Cyan, Mavi,
   Çivit, Mor, Pembe, Beyaz, Sıcak beyaz, Gün ışığı (kutunun üzerine gelince rengin adı yazar).
@@ -36,7 +58,8 @@ dilli: başlıktan **Türkçe / English** arasında anında geçebilirsin.
 - **Temalar (PC'den canlı animasyon, ~30 kare/sn):** Hepsi **kesintisiz döngüdür** — palet
   daireseldir, renk tek yönde akar ve sona gelince başa sıçramaz; parlaklık yalnızca yavaş bir
   nefesle değişir (ani parlama/flaş yok, kare başına değişim ~1–3/255).
-  - **Dune** — gece çölü → kızıl/kehribar → altın/güneşli kum → gece (56 sn döngü)
+  - **Dune** — koyu kor gecesi → kızıl/kehribar → altın/güneşli kum → koyu kor gecesi (56 sn
+    döngü; yalnızca sıcak tonlu palet — duraklar arasında pembe/mor/mavi geçiş oluşmaz)
   - **Matrix** — koyu yeşil → parlak neon yeşil → koyu yeşil (24 sn döngü)
   - **Synthwave** — pembe → mor → mavi → cyan → menekşe → magenta → pembe (44 sn döngü)
   - **Kor** — karanlık köz → alev turuncusu → sıcak sarı → sönükleşen kor (26 sn döngü)
@@ -82,11 +105,25 @@ dilli: başlıktan **Türkçe / English** arasında anında geçebilirsin.
 
 Durum `control-settings.json`, işlem kaydı `control.log` dosyasında (exe'nin yanında) tutulur.
 
+### 1.1.0'daki yenilikler
+
+- **Klavye + fare ışık senkronu** — AJAZZ AK820 Pro (2.4 GHz / kablolu) ve Pusat Ghost Pro
+  Wireless şerit rengini takip eder; Işık kartında cihaz başına senkron düğmeleri ve durum satırı;
+  tam çıkışta ışıklar söner (`peripheral_lights.py`, `hidapi`).
+- **OpenRGB düzeltmeleri** — paketli exe'de `OpenRGB.exe` yol ayarları artık doğru çözülür
+  ("OpenRGB yok" hatası giderildi); 0 cihaz bulununca otomatik yeniden tarama ve OpenRGB sunucusunu
+  yeniden başlatma; net "Kontrolcü yok (MonsterTuning?)" durumu ve log ipucu.
+- **Dune paleti** — yalnızca sıcak duraklar (koyu kor → baharat kızılı → kehribar → altın kum) ve
+  tema/renk zaten etkinken gereksiz statik mod çerçevesi gönderilmez; şeridin kendi RGB geçişleri
+  sırasında pembe/beyaz parlamalar oluşmaz.
+- **BLE tanılama** — `MRSTAR_BLE_TRACE=1` ile şeride yazılan her çerçeve saat damgasıyla
+  `ble-writes.log` dosyasına yazılır (varsayılan kapalı).
+
 ![Ayarlar penceresi](screenshot-settings.png)
 
 ## Kurulum (Windows)
 
-[Releases](../../releases/latest) sayfasından **`MRStarSetup-1.0.0.exe`** dosyasını indir (~83 MB).
+[Releases](../../releases/latest) sayfasından **`MRStarSetup-1.1.0.exe`** dosyasını indir (~30 MB).
 
 - İlk sihirbaz sayfası dili sorar (Türkçe / English); sihirbazın tamamı seçilen dilde açılır.
 - Yönetici izni gerekmez (`PrivilegesRequired=lowest`): `%LOCALAPPDATA%\Programs\MR Star Control`
@@ -96,7 +133,7 @@ Durum `control-settings.json`, işlem kaydı `control.log` dosyasında (exe'nin 
   güvenle kapanır), kapanmazsa `taskkill /F` yedeği devreye girer; kaldırmada da aynı kapatma
   yapılır. `settings.json` yalnızca yoksa kopyalanır (ayarların güncellemelerden etkilenmez).
 - Sessiz kurulum örneği:
-  `MRStarSetup-1.0.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\MRStar"`
+  `MRStarSetup-1.1.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\MRStar"`
 
 ### Kaynak koddan çalıştırma
 
@@ -105,6 +142,9 @@ py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 .venv\Scripts\pythonw.exe -W ignore control.py
 ```
+
+`requirements.txt` klavye/fare ışık senkronu için `hidapi` içerir; üretici yazılımı olmadan da
+klavye ve fare HID cihazları doğrudan açılır.
 
 Dil seçimi: `--dil tr|en` (ya da `--lang`) > `language.txt` > Windows arayüz dili.
 
@@ -186,12 +226,13 @@ Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma
   .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --windowed `
     --name MRStarControl --icon mrstar.ico `
     --hidden-import pystray._win32 --hidden-import PIL.ImageTk --hidden-import PIL._imagingtk `
+    --hidden-import hid `
     control.py
   ```
 
   `dist\MRStarControl.exe` dosyasını proje köküne kopyala.
 - Kurulum paketi:
-  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\MRStarSetup.iss` → `release\MRStarSetup-1.0.0.exe`
+  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\MRStarSetup.iss` → `release\MRStarSetup-1.1.0.exe`
   (önce exe'yi derleyip köke kopyala; betik: `installer\MRStarSetup.iss`, diller:
   `installer\lang_tr.txt`, `installer\lang_en.txt`)
 - Ambiyans tek başına: `.venv\Scripts\python.exe ambience.py --mod oyun`
@@ -206,7 +247,11 @@ Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma
   zamanlama, kısayol, ekran takibi, ambiyans yönetimi, kasa ışıkları, TR/EN)
 - `hotkeys.py` — Windows global kısayolları (`RegisterHotKey` iş parçacığı)
 - `updater.py` — GitHub Releases sürüm denetimi
-- `case_lights.py` — OpenRGB SDK istemcisi (TCP 6742) + `KasaIsik` arka plan sürücüsü
+- `case_lights.py` — OpenRGB SDK istemcisi (TCP 6742) + `KasaIsik` arka plan sürücüsü (0 cihazda
+  yeniden tarama/restart, MonsterTuning ipucu)
+- `peripheral_lights.py` — klavye (AJAZZ AK820 Pro 2.4 GHz / kablolu) ve fare (Pusat Ghost Pro,
+  CompX) HID ışık sürücüleri + `CevreIsik` yöneticisi; `peripheral-backup.json` farenin özgün LED
+  baytlarını saklar (çalışırken oluşur, git'e girmez)
 - `languages.py` — TR/EN altyapısı (`T()`, `language.txt`, `--dil/--lang`)
 - `themes.py` — PC taraflı kesintisiz döngülü temalar (Dune, Matrix, Synthwave, Kor, Okyanus, Aurora)
 - `ambience.py` — ambiyans ana döngüsü, modlar, ekran yakalama, kilit/uyku, tepsi
@@ -225,7 +270,7 @@ Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma
 Bu proje **OpenCode** (AI kodlama ajanı) ile birlikte geliştirildi; kullanılan model:
 **DeepSeek V4.1 Flash 1214**. Kod, testler, arayüz ve dokümantasyonun büyük kısmı bu model
 tarafından üretildi; her adım gerçek donanımla (MR Star LED şerit + ASRock Monster Semruk Z790
-kasa ışıkları) test edilip doğrulandı.
+kasa ışıkları + AJAZZ AK820 Pro klavye + Pusat Ghost Pro Wireless fare) test edilip doğrulandı.
 
 ## Destek Ol
 

@@ -9,13 +9,17 @@
 
 **MR Star Control** is a standalone Windows app that controls the **MR Star BLE LED strip**
 (advertised as `GATT--DEMO`, e.g. `E4:98:BB:CC:FE:28`) together with your **OpenRGB case lights**
-(tested with ASRock Monster Semruk Z790, 256 LEDs). One dark, rounded window — no Python install,
-no console window, lives in the system tray. Fully bilingual: switch between **Türkçe / English**
-at runtime from the header.
+(tested with ASRock Monster Semruk Z790, 256 LEDs) and syncs the lights of a supported **keyboard**
+(AJAZZ AK820 Pro, 2.4 GHz dongle or wired) and **mouse** (Pusat Ghost Pro Wireless). One dark,
+rounded window — no Python install, no console window, lives in the system tray. Fully bilingual:
+switch between **Türkçe / English** at runtime from the header.
 
 > The strip is single-zone analog RGB, so all LEDs show the same color. Per-LED ambience needs an
 > addressable strip (WS2812B + ESP32/WLED).
 > While the phone app is connected to the strip, the PC cannot connect — close the phone app.
+> If a phone (or any other BLE central) is paired to the strip and connects in the background, the
+> strip can briefly jump to its default color and back; turn off Bluetooth on that phone when the
+> PC controls the strip.
 
 ## Features
 
@@ -25,9 +29,24 @@ at runtime from the header.
   is not running, it is started headless (`--server --server-port 6742`) on demand. Case lights
   **follow the live strip color**; the card has a status badge, **Case On/Off** and **Sync: On/Off**
   buttons. A full exit also turns the case lights off (OpenRGB `Off` mode).
-  Close Monster Control Center (`MONSTERRGBLED`) while using OpenRGB, otherwise the device is not
-  found. OpenRGB is searched in common locations, via `OPENRGB_EXE`, `PATH`, or `settings.json` →
-  `"openrgb_exe"`.
+  Close Monster Control Center (`MONSTERRGBLED`) and Monster Tuning (`MonsterTuning.exe`, which
+  keeps the ASRock LED controller busy through `AsrSvc.exe`) while using OpenRGB, otherwise the
+  device is not found. If OpenRGB reports 0 devices the app asks the server to rescan, restarts its
+  own OpenRGB server (20 s cooldown) and shows **Kasa · Kontrolcü yok (MonsterTuning?)** /
+  **Case · no controller (MonsterTuning?)** with a hint in `control.log`; after closing
+  MonsterTuning, restart OpenRGB (or the app) so it finds the device again. OpenRGB is searched in
+  common locations, via `OPENRGB_EXE`, `PATH`, or `settings.json` → `"openrgb_exe"` (the settings
+  path is resolved next to the exe even in the packaged build).
+- **Keyboard & mouse lights:** synchronizes the **AJAZZ AK820 Pro** (2.4 GHz dongle `0C45:FDFD`,
+  usage page `FF60`, interface 3; wired `0C45:8009/800A` fallback) and the **Pusat Ghost Pro
+  Wireless** (CompX `3554:F512`) with the live strip color — solid color mode, same RGB, original
+  brightness/speed, no flash writes (the mouse LED frame is throttled to one update per 3 s and only
+  when the color changes by more than 12 RGB; the mouse's original LED bytes are saved to
+  `peripheral-backup.json`). The Lights card shows **Klavye + Fare · Bağlı** and has **Klavye:
+  Açık/Kapalı** and **Fare: Açık/Kapalı** sync toggles; a full exit turns keyboard and mouse lights
+  off as well. Requires `hidapi` (bundled in the installer/exe). Keyboard/mouse vendor software
+  (`DeviceDriver.exe`, `Mouse Drive Beta.exe`) can briefly compete for the HID device — one retry is
+  enough; a sleeping wireless mouse is detected silently and picked up again when it wakes.
 - **Color:** RGB sliders, live preview and a 15-color palette — Red `#FF0000`, Orange `#FF6E14`,
   **Amber `#FFA000`**, Yellow `#FFFF00`, Lime, Green, **Turquoise `#40E0D0`**, Cyan, Blue, Indigo,
   Purple, Pink, White, Warm white, Daylight (hover shows the color name on the swatch).
@@ -36,7 +55,8 @@ at runtime from the header.
 - **Themes (PC-rendered, ~30 fps):** every theme is a **seamless loop** — the palette is circular,
   colors flow in one direction and never jump at the end; brightness only changes with a slow
   "breath" (no flashes, ~1–3/255 change per frame).
-  - **Dune** — night desert → red/amber → golden sand → night (56 s loop)
+  - **Dune** — dark ember night → red/amber → golden sand → dark ember night (56 s loop; warm-only
+    palette so no pink/purple/blue interpolation appears between stops)
   - **Matrix** — dark green → neon green → dark green (24 s loop)
   - **Synthwave** — pink → purple → blue → cyan → violet → magenta → pink (44 s loop)
   - **Ember (Kor)** — dark ember → flame orange → warm yellow → fading embers (26 s loop)
@@ -81,11 +101,25 @@ at runtime from the header.
 
 State is stored in `control-settings.json` and the log in `control.log` (next to the exe).
 
+### What's new in 1.1.0
+
+- **Keyboard + mouse light sync** — AJAZZ AK820 Pro (2.4 GHz / wired) and Pusat Ghost Pro Wireless
+  follow the strip color; per-device sync toggles and status on the Lights card; lights off on full
+  exit (`peripheral_lights.py`, `hidapi`).
+- **OpenRGB fixes** — `OpenRGB.exe` path settings now resolve correctly in the packaged exe
+  ("OpenRGB not found" fixed); automatic device rescan and OpenRGB server restart when 0 devices
+  are found; clear "no controller (MonsterTuning?)" status and log hint.
+- **Dune palette** — warm-only stops (dark ember → spice red → amber → golden sand) and no redundant
+  static-mode frame while a theme/color is already active, so no pink/white flashes appear between
+  the strip's own RGB interpolation steps.
+- **BLE diagnostics** — set `MRSTAR_BLE_TRACE=1` to log every frame written to the strip with a
+  timestamp in `ble-writes.log` (off by default).
+
 ![Settings dialog](screenshot-settings.png)
 
 ## Install (Windows)
 
-Download **`MRStarSetup-1.0.0.exe`** from the [Releases](../../releases/latest) page (~83 MB).
+Download **`MRStarSetup-1.1.0.exe`** from the [Releases](../../releases/latest) page (~30 MB).
 
 - The first wizard page asks for the language (Türkçe / English); the whole wizard follows it.
 - No admin rights needed (`PrivilegesRequired=lowest`): installs to
@@ -96,7 +130,7 @@ Download **`MRStarSetup-1.0.0.exe`** from the [Releases](../../releases/latest) 
   off safely), with `taskkill /F` as fallback; uninstall does the same. `settings.json` is only
   copied if missing (your settings survive updates).
 - Silent install example:
-  `MRStarSetup-1.0.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\MRStar"`
+  `MRStarSetup-1.1.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\MRStar"`
 
 ### Run from source
 
@@ -105,6 +139,9 @@ py -3.12 -m venv .venv
 .venv\Scripts\python.exe -m pip install -r requirements.txt
 .venv\Scripts\pythonw.exe -W ignore control.py
 ```
+
+`requirements.txt` includes `hidapi` for the keyboard/mouse light sync; without the vendor
+software the keyboard and mouse HID devices are opened directly.
 
 Language selection: `--dil tr|en` (or `--lang`) > `language.txt` > Windows UI language.
 
@@ -185,12 +222,13 @@ Profile note: `oyun`, `film`, `muzik` and `dune` override `doygunluk` / `yumusat
   .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --windowed `
     --name MRStarControl --icon mrstar.ico `
     --hidden-import pystray._win32 --hidden-import PIL.ImageTk --hidden-import PIL._imagingtk `
+    --hidden-import hid `
     control.py
   ```
 
   Copy `dist\MRStarControl.exe` to the project root.
 - Build the installer:
-  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\MRStarSetup.iss` → `release\MRStarSetup-1.0.0.exe`
+  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\MRStarSetup.iss` → `release\MRStarSetup-1.1.0.exe`
   (build/copy the exe first; script: `installer\MRStarSetup.iss`, languages: `installer\lang_tr.txt`,
   `installer\lang_en.txt`)
 - Ambience standalone: `.venv\Scripts\python.exe ambience.py --mod oyun`
@@ -204,7 +242,11 @@ Profile note: `oyun`, `film`, `muzik` and `dune` override `doygunluk` / `yumusat
   hotkeys, screen tracking, ambience management, case lights, TR/EN)
 - `hotkeys.py` — Windows global hotkeys (`RegisterHotKey` thread)
 - `updater.py` — GitHub Releases version check
-- `case_lights.py` — OpenRGB SDK client (TCP 6742) + `KasaIsik` background driver
+- `case_lights.py` — OpenRGB SDK client (TCP 6742) + `KasaIsik` background driver (rescan/restart
+  on 0 devices, MonsterTuning hint)
+- `peripheral_lights.py` — keyboard (AJAZZ AK820 Pro 2.4 GHz / wired) and mouse (Pusat Ghost Pro,
+  CompX) HID light drivers + `CevreIsik` manager; `peripheral-backup.json` stores the mouse's
+  original LED bytes (created at runtime, git-ignored)
 - `languages.py` — TR/EN infrastructure (`T()`, `language.txt`, `--dil/--lang`)
 - `themes.py` — PC-rendered seamless-loop themes (Dune, Matrix, Synthwave, Ember, Ocean, Aurora)
 - `ambience.py` — ambience main loop, modes, screen capture, lock/sleep, tray
@@ -223,7 +265,7 @@ Profile note: `oyun`, `film`, `muzik` and `dune` override `doygunluk` / `yumusat
 This project was developed together with **OpenCode** (an AI coding agent) using the
 **DeepSeek V4.1 Flash 1214** model. Most of the code, tests, UI and documentation were produced by
 this model and verified step by step on real hardware (MR Star LED strip + ASRock Monster Semruk
-Z790 case lights).
+Z790 case lights + AJAZZ AK820 Pro keyboard + Pusat Ghost Pro Wireless mouse).
 
 ## Support
 

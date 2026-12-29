@@ -61,17 +61,19 @@ def _karistir(stops: list[tuple[float, tuple[int, int, int]]], p: float):
 # Tüm paletler DAİRESELDİR: son durak (1.00) ilk durağın (0.00) aynısıdır.
 # Böylece faz 1→0'a geçerken renk aynı kalır; tema kesintisiz bir döngü çizer.
 DUNE_STOPS = [
-    (0.00, (12, 20, 52)),     # gece çölü (derin lacivert)
-    (0.10, (34, 34, 86)),     # alacakaranlık çivit
-    (0.20, (92, 44, 96)),     # alacakaranlık eriği
-    (0.30, (150, 52, 56)),    # kızıl kum
-    (0.42, (196, 78, 30)),    # baharat kehribarı
-    (0.54, (232, 130, 38)),   # kehribar
-    (0.66, (250, 186, 90)),   # altın kum
-    (0.76, (255, 226, 160)),  # güneşli kum
-    (0.86, (214, 128, 66)),   # ikindi bakırı
-    (0.94, (96, 62, 92)),     # gece çöküşü
-    (1.00, (12, 20, 52)),     # başa dönüş (gece çölü)
+    # NOT: Dune yalnızca sıcak tonlardan (hue ~0-40°) oluşur. Palete mavi eklenirse
+    # RGB geçişi mavi↔sıcak arasında zorunlu olarak pembe/mor (hue ~320°) veya
+    # nötr gri-beyaz bir ara renk üretir; bu yüzden gece fazı da koyu kor/kahvedir.
+    (0.00, (44, 14, 8)),      # gece çölü (koyu kor kahvesi)
+    (0.12, (104, 30, 14)),    # şafak öncesi kızıl
+    (0.26, (168, 52, 22)),    # kızıl kum
+    (0.42, (212, 88, 26)),    # baharat kehribarı
+    (0.56, (238, 136, 38)),   # kehribar
+    (0.68, (250, 186, 90)),   # altın kum
+    (0.78, (255, 226, 160)),  # güneşli kum
+    (0.88, (222, 132, 62)),   # ikindi bakırı
+    (0.96, (120, 40, 18)),    # gün batımı kızılı
+    (1.00, (44, 14, 8)),      # başa dönüş (gece çölü)
 ]
 
 MATRIX_STOPS = [

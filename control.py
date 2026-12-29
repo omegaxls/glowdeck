@@ -33,6 +33,7 @@ import themes as temalar
 import languages as diller
 from languages import T
 import case_lights as kasa_mod
+import peripheral_lights as cevre_mod
 import hotkeys as kisayol_mod
 import updater
 
@@ -347,6 +348,7 @@ KASA_DURUM_EN = {
     "Kasa aranıyor…": "searching…",
     "Kasa başlatılıyor…": "starting…",
     "OpenRGB yok": "OpenRGB not found",
+    "Kontrolcü yok": "no controller (MonsterTuning?)",
     "Bağlantı koptu": "connection lost",
 }
 
@@ -609,11 +611,15 @@ def ambiyans_baslat(mod: str) -> bool:
 class BleKontrol(threading.Thread):
     """Arka plan iş parçacığında BLE bağlantısı + tema animasyonu."""
 
-    def __init__(self, mac: str | None, baslangic: dict, log_cb=None, kasa=None):
+    def __init__(self, mac: str | None, baslangic: dict, log_cb=None, kasa=None, cevre=None):
         super().__init__(daemon=True, name="mrstar-ble")
         self.mac = mac or None
         self._log = log_cb or (lambda m: None)
         self.kasa = kasa  # KasaIsik: canlı renk kasa ışıklarına da iletilir
+        self.cevre = cevre  # CevreIsik: klavye + fare ışıklarına da iletilir
+        # Cihaz efekt modundaysa True: sabit renge dönerken build_static() gerekir.
+        # Gereksiz build_static() cihazın kayıtlı rengini bir an gösterip pembe/flaş yapabiliyor.
+        self._cihaz_efekt = False
 
         self._kilit = threading.Lock()
         self._kuyruk: list[tuple] = []
@@ -750,6 +756,11 @@ class BleKontrol(threading.Thread):
         if self.kasa is not None:
             try:
                 self.kasa.renk_gonder(renk)
+            except Exception:
+                pass
+        if self.cevre is not None:
+            try:
+                self.cevre.renk_gonder(renk)
             except Exception:
                 pass
 
@@ -943,9 +954,20 @@ class BleKontrol(threading.Thread):
 
     # --- çerçeve gönderimleri ----------------------------------------------
 
+    async def _renk_moduna_gec(self, dev: MrStar) -> None:
+        """Yalnızca cihaz efekt modundaysa sabit renk moduna döndürür."""
+        if self._cihaz_efekt:
+            await dev._write(build_static())
+            self._cihaz_efekt = False
+
     async def _statik_yaz(self, dev: MrStar) -> None:
-        await dev._write(build_static())
+        # Rengi önce yaz: mod geçişi sırasında cihazın kayıtlı (pembe olabilen)
+        # varsayılan rengi bir an görünmesin.
         await dev._write(build_color_hs(self.h, self.s))
+        if self._cihaz_efekt:
+            await dev._write(build_static())
+            self._cihaz_efekt = False
+            await dev._write(build_color_hs(self.h, self.s))
         await dev._write(build_brightness(self.parlaklik))
         self._yazim += 1
         self._yayin_rgb(hsv_den_rgb(self.h, self.s, self.parlaklik))
@@ -956,6 +978,7 @@ class BleKontrol(threading.Thread):
         await dev._write(build_direction(self.yon_ileri))
         await dev._write(build_color_hs(self.h, self.s))
         await dev._write(build_brightness(self.parlaklik))
+        self._cihaz_efekt = True
         self._yazim += 1
         self._yayin_rgb(hsv_den_rgb(self.h, self.s, self.parlaklik))
 
@@ -985,7 +1008,7 @@ class BleKontrol(threading.Thread):
             return
         if self.tur == "tema" and self.tema_ad:
             self._ekran_kapat()
-            await dev._write(build_static())
+            await self._renk_moduna_gec(dev)
             self._son_tema_hs = None
             self._son_tema_par = None
             self._son_t = time.perf_counter()
@@ -1004,7 +1027,7 @@ class BleKontrol(threading.Thread):
                 self.tur = "static"
                 await self._statik_yaz(dev)
                 return
-            await dev._write(build_static())
+            await self._renk_moduna_gec(dev)
             await self._ekran_kare(dev, zorla=True)
         else:
             self._ekran_kapat()
@@ -1070,7 +1093,7 @@ class BleKontrol(threading.Thread):
                 self._son_t = time.perf_counter()
                 self._son_tema_hs = None
                 self._son_tema_par = None
-                await dev._write(build_static())
+                await self._renk_moduna_gec(dev)
                 await self._tema_kare(dev, zorla=True)
         elif ad == "efekt":
             idx = k[1]
@@ -1106,7 +1129,7 @@ class BleKontrol(threading.Thread):
                     self.tur = "static"
                     await self._statik_yaz(dev)
                     return
-                await dev._write(build_static())
+                await self._renk_moduna_gec(dev)
                 await self._ekran_kare(dev, zorla=True)
         elif ad == "ekran_kaynak":
             self.ekran_kaynak = "tum" if str(k[1]) == "tum" else "pencere"
@@ -1803,6 +1826,11 @@ class KontrolUygulamasi:
         # kasa ışıkları (OpenRGB) ayarları
         self.kasa_senkron = bool(self.ayar.get("kasa_senkron", True))
         self.kasa_acik = bool(self.ayar.get("kasa_acik", True))
+        # çevre birimi ışıkları (klavye + fare) ayarları
+        self.klavye_senkron = bool(self.ayar.get("klavye_senkron", True))
+        self.fare_senkron = bool(self.ayar.get("fare_senkron", True))
+        self._son_cevre_metin = None
+        self._son_cevre_nokta = None
 
         self._efekt_etiketleri, self._efekt_esle = efekt_listesi()
         self._kur_arayuz()
@@ -1814,8 +1842,15 @@ class KontrolUygulamasi:
                                                  "kasa_renk": tuple(self._rgb)})
         self.kasa.start()
 
+        # çevre birimleri sürücüsü: klavye (AJAZZ AK820 Pro) + fare (Pusat Ghost Pro)
+        self.cevre = cevre_mod.CevreIsik(log_cb=self._log_yaz,
+                                         baslangic={"klavye_senkron": self.klavye_senkron,
+                                                    "fare_senkron": self.fare_senkron,
+                                                    "renk": tuple(self._rgb)})
+        self.cevre.start()
+
         self.ble = BleKontrol(self._mac_oku(), self._ble_baslangic(), log_cb=self._log_yaz,
-                              kasa=self.kasa)
+                              kasa=self.kasa, cevre=self.cevre)
         self.ble.start()
 
         # X düğmesi uygulamayı kapatmaz: pencere tepsiye küçülür, LED kontrolü arka planda sürer
@@ -1900,6 +1935,12 @@ class KontrolUygulamasi:
             if isinstance(self._zaman_yedek, dict):
                 a["kasa_senkron"] = bool(self._zaman_yedek.get("kasa_senkron", True))
                 a["kasa_acik"] = bool(self._zaman_yedek.get("kasa_acik", True))
+            try:
+                ca = self.cevre.ayarlar()
+                a.update({"klavye_senkron": ca["klavye_senkron"], "klavye_renk": ca["klavye_renk"],
+                          "fare_senkron": ca["fare_senkron"], "fare_renk": ca["fare_renk"]})
+            except Exception:
+                pass
             gecici = KONTROL_AYAR.with_suffix(".json.tmp")
             gecici.write_text(json.dumps(a, indent=4, ensure_ascii=False), encoding="utf-8")
             os.replace(gecici, KONTROL_AYAR)
@@ -2010,9 +2051,9 @@ class KontrolUygulamasi:
                                font=f_g(9, True), yukseklik=34, px=14)
         self.btn_cikis.pack(side="right")
         _ipucu_ekle(self.btn_cikis,
-                    T("Uygulamayı tamamen kapatır; şeridi ve kasa ışıklarını söndürür.\n"
+                    T("Uygulamayı tamamen kapatır; şeridi, kasa, klavye ve fare ışıklarını söndürür.\n"
                       "Pencereyi kapatmak (X) için arka planda çalışmaya devam eder.",
-                      "Fully closes the app; turns off the strip and case lights.\n"
+                      "Fully closes the app; turns off the strip, case, keyboard and mouse lights.\n"
                       "Closing the window (X) keeps it running in the background."))
 
         # dil değiştirme düğmesi (TR ↔ EN)
@@ -2148,7 +2189,8 @@ class KontrolUygulamasi:
 
     def _kur_isik_karti(self, ebeveyn) -> None:
         dis, ic = self._kart(ebeveyn, T("Işık", "Light"),
-                             T("aç / kapat · parlaklık · kasa RGB", "on / off · brightness · case RGB"))
+                             T("aç / kapat · parlaklık · kasa, klavye, fare RGB",
+                               "on / off · brightness · case, keyboard, mouse RGB"))
         dis.pack(fill="x", pady=(0, S(10)))
         satir = tk.Frame(ic, bg=CARD)
         satir.pack(fill="x")
@@ -2196,6 +2238,42 @@ class KontrolUygulamasi:
                     T("Kasa ışıkları şeridin canlı rengini ve açık/kapalı durumunu anlık takip eder",
                       "Case lights mirror the strip's live color and on/off state in real time"))
         self._kasa_butonlari_guncelle()
+
+        # çevre birimleri (AJAZZ AK820 Pro klavye + Pusat Ghost Pro fare)
+        cevre_satir = tk.Frame(ic, bg=CARD)
+        cevre_satir.pack(fill="x", pady=(S(6), 0))
+        self.cevre_pil = Pil(cevre_satir, bg=CARD, yukseklik=30, genislik=None, nokta=True,
+                             font=f_g(8, True), dolgu=CARD2, yazi=FG, kenar=BORDER,
+                             metin=T("Klavye + Fare · Aranıyor…", "Keyboard + Mouse · Searching…"))
+        self.cevre_pil.pack(side="left")
+        _ipucu_ekle(self.cevre_pil,
+                    T("Klavye (AJAZZ AK820 Pro) ve fare (Pusat Ghost Pro) ışıkları; "
+                      "klavye 2.4G alıcı ya da USB kabloyla, fare USB alıcısıyla bağlanır.\n"
+                      "Fare ayarı kalıcı belleğe yazıldığı için rengi birkaç saniyede bir güncellenir.",
+                      "Keyboard (AJAZZ AK820 Pro) and mouse (Pusat Ghost Pro) lights; the keyboard "
+                      "connects via its 2.4G dongle or USB cable, the mouse via its USB receiver.\n"
+                      "Mouse settings live in persistent memory, so its color updates every few seconds."))
+        self.btn_fare_takip = Dugme(cevre_satir, metin=T("Fare: Açık", "Mouse: On"),
+                                    komut=self._fare_takip_degistir, bg=CARD,
+                                    renk=ACCENT_DIM, hover=ACCENT_DIM_HOVER,
+                                    yazi="#dcd9ff", kenar=ACCENT,
+                                    font=f_g(9, True), yukseklik=30, px=12)
+        self.btn_fare_takip.pack(side="right")
+        _ipucu_ekle(self.btn_fare_takip,
+                    T("Fare LED'i şeridin rengini takip eder. Fare ayarları kalıcı bellekte tutulduğu için "
+                      "renk en fazla birkaç saniyede bir yazılır.",
+                      "Mouse LED follows the strip color. Mouse settings live in persistent memory, so "
+                      "the color is written at most once every few seconds."))
+        self.btn_klavye_takip = Dugme(cevre_satir, metin=T("Klavye: Açık", "Keyboard: On"),
+                                      komut=self._klavye_takip_degistir, bg=CARD,
+                                      renk=ACCENT_DIM, hover=ACCENT_DIM_HOVER,
+                                      yazi="#dcd9ff", kenar=ACCENT,
+                                      font=f_g(9, True), yukseklik=30, px=12)
+        self.btn_klavye_takip.pack(side="right", padx=(0, S(6)))
+        _ipucu_ekle(self.btn_klavye_takip,
+                    T("Klavye tuş ışıkları şeridin canlı rengini takip eder (sabit renk modu)",
+                      "Keyboard backlight follows the strip's live color (solid color mode)"))
+        self._cevre_butonlari_guncelle()
 
     # --- Renk kartı ---------------------------------------------------------
 
@@ -2712,6 +2790,8 @@ class KontrolUygulamasi:
             ham = str(kd.get("metin") or "Kasa aranıyor…")
             if diller.dil_secili() == "en":
                 metin = "Case · " + KASA_DURUM_EN.get(ham, ham.replace("Kasa ", ""))
+            elif ham == "Kontrolcü yok":
+                metin = T("Kasa · Kontrolcü yok (MonsterTuning?)", "Case · no controller (MonsterTuning?)")
             else:
                 metin = ham
             nokta = WARN
@@ -2719,6 +2799,80 @@ class KontrolUygulamasi:
             self._son_kasa_metin, self._son_kasa_nokta = metin, nokta
             try:
                 self.kasa_pil.ayarla(metin, nokta_renk=nokta)
+            except Exception:
+                pass
+
+    # --- çevre birimi ışıkları olayları -------------------------------------
+
+    def _klavye_takip_degistir(self) -> None:
+        self.klavye_senkron = not self.klavye_senkron
+        try:
+            self.cevre.senkron_ayarla(klavye=self.klavye_senkron)
+            if self.klavye_senkron and hasattr(self, "ble"):
+                p = self.ble.paylasim_kopya()
+                self.cevre.klavye.renk_gonder(p.get("son_rgb", (0, 0, 0)))
+        except Exception:
+            pass
+        self._cevre_butonlari_guncelle()
+        self._log_yaz(T("Klavye ışıkları şeridi takip ediyor", "Keyboard lights now follow the strip")
+                      if self.klavye_senkron
+                      else T("Klavye takibi kapatıldı — klavye son renginde kalır",
+                             "Keyboard sync off — keyboard keeps its current color"))
+
+    def _fare_takip_degistir(self) -> None:
+        self.fare_senkron = not self.fare_senkron
+        try:
+            self.cevre.senkron_ayarla(fare=self.fare_senkron)
+            if self.fare_senkron and hasattr(self, "ble"):
+                p = self.ble.paylasim_kopya()
+                self.cevre.fare.renk_gonder(p.get("son_rgb", (0, 0, 0)))
+        except Exception:
+            pass
+        self._cevre_butonlari_guncelle()
+        self._log_yaz(T("Fare ışığı şeridi takip ediyor", "Mouse light now follows the strip")
+                      if self.fare_senkron
+                      else T("Fare takibi kapatıldı — fare son renginde kalır",
+                             "Mouse sync off — mouse keeps its current color"))
+
+    def _cevre_butonlari_guncelle(self) -> None:
+        try:
+            for dugme, acik, tr_acik, en_acik, tr_kapali, en_kapali in (
+                (getattr(self, "btn_klavye_takip", None), self.klavye_senkron,
+                 "Klavye: Açık", "Keyboard: On", "Klavye: Kapalı", "Keyboard: Off"),
+                (getattr(self, "btn_fare_takip", None), self.fare_senkron,
+                 "Fare: Açık", "Mouse: On", "Fare: Kapalı", "Mouse: Off"),
+            ):
+                if dugme is None:
+                    continue
+                if acik:
+                    dugme.ayarla(metin=T(tr_acik, en_acik), renk=ACCENT_DIM, hover=ACCENT_DIM_HOVER,
+                                 yazi="#dcd9ff", kenar=ACCENT)
+                else:
+                    dugme.ayarla(metin=T(tr_kapali, en_kapali), renk=CARD2, hover=CARD3,
+                                 yazi=MUTED, kenar=BORDER)
+        except Exception:
+            pass
+
+    def _cevre_durum_guncelle(self) -> None:
+        try:
+            cd = self.cevre.durum()
+        except Exception:
+            return
+        k = cd.get("klavye", {})
+        f = cd.get("fare", {})
+        kb, fb = bool(k.get("bagli")), bool(f.get("bagli"))
+        if kb and fb:
+            metin, nokta = T("Klavye + Fare · Bağlı", "Keyboard + Mouse · Connected"), OK
+        elif kb:
+            metin, nokta = T("Klavye bağlı · Fare yok", "Keyboard connected · Mouse missing"), WARN
+        elif fb:
+            metin, nokta = T("Fare bağlı · Klavye yok", "Mouse connected · Keyboard missing"), WARN
+        else:
+            metin, nokta = T("Klavye + Fare · Aranıyor…", "Keyboard + Mouse · Searching…"), WARN
+        if metin != self._son_cevre_metin or nokta != self._son_cevre_nokta:
+            self._son_cevre_metin, self._son_cevre_nokta = metin, nokta
+            try:
+                self.cevre_pil.ayarla(metin, nokta_renk=nokta)
             except Exception:
                 pass
 
@@ -3097,6 +3251,7 @@ class KontrolUygulamasi:
 
         self._ekran_durum_guncelle(p)
         self._kasa_durum_guncelle()
+        self._cevre_durum_guncelle()
 
         # bağlantı göstergesi
         if self.ambiyans_aktif:
@@ -4021,11 +4176,14 @@ class KontrolUygulamasi:
             self._son_ekran_metni = None
             self._son_kasa_metin = None
             self._son_kasa_nokta = None
+            self._son_cevre_metin = None
+            self._son_cevre_nokta = None
             self.root.minsize(1, 1)
             self.root.maxsize(self.root.winfo_screenwidth(), self.root.winfo_screenheight())
             self._kur_arayuz()
             self._guc_butonu_guncelle()
             self._kasa_butonlari_guncelle()
+            self._cevre_butonlari_guncelle()
             self._ekran_arayuz_guncelle()
             self._yon_dugmelerini_guncelle()
             self._tema_secimi_guncelle()
@@ -4067,9 +4225,9 @@ class KontrolUygulamasi:
             from tkinter import messagebox
             tamam = messagebox.askokcancel(
                 T("MR Star Kontrol — Çıkış", "MR Star Control — Exit"),
-                T("Uygulama tamamen kapanacak; şerit ve kasa ışıkları söndürülecek.\n\n"
+                T("Uygulama tamamen kapanacak; şerit, kasa, klavye ve fare ışıkları söndürülecek.\n\n"
                   "Arka planda çalışmaya devam etmesi için pencereyi kapatman (X) yeterli.",
-                  "The app will close completely; the strip and case lights will be turned off.\n\n"
+                  "The app will close completely; the strip, case, keyboard and mouse lights will be turned off.\n\n"
                   "Closing the window (X) is enough to keep it running in the background."),
                 parent=self.root)
         except Exception:
@@ -4111,6 +4269,10 @@ class KontrolUygulamasi:
                 self.ble.kapat_ve_dur(6.0)
                 try:
                     self.kasa.durdur(kapat=True, bekle=2.5)
+                except Exception:
+                    pass
+                try:
+                    self.cevre.durdur(kapat=True, bekle=2.5)
                 except Exception:
                     pass
             except Exception:
@@ -4358,6 +4520,12 @@ def main() -> None:
     except Exception:
         try:
             ctypes.windll.user32.SetProcessDPIAware()
+        except Exception:
+            pass
+    if os.environ.get("MRSTAR_BLE_TRACE"):
+        try:
+            import mrstar as _mrstar
+            _mrstar.izleme_baslat(ROOT / "ble-writes.log")
         except Exception:
             pass
     _mutex = _tek_ornek_mutex()

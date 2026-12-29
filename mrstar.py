@@ -13,6 +13,16 @@ WRITE_CHAR = "0000fff3-0000-1000-8000-00805f9b34fb"
 NAME_HINTS = ("GATT", "HX7118", "MRSTAR", "MR STAR")
 
 
+# Tanılama: MRSTAR_BLE_TRACE=1 ile çalıştırılınca yazılan her BLE çerçevesi
+# zaman damgasıyla bu dosyaya eklenir (control.py main içinde ayarlanır).
+_izleme_yolu: str | None = None
+
+
+def izleme_baslat(yol) -> None:
+    global _izleme_yolu
+    _izleme_yolu = str(yol)
+
+
 def _frame(cmd: int, data: bytes) -> bytes:
     return bytes([0xBC, cmd, len(data)]) + data + bytes([0x55])
 
@@ -130,6 +140,13 @@ class MrStar:
         if not self.connected:
             await self.connect()
         await self.client.write_gatt_char(WRITE_CHAR, frame, response=False)
+        if _izleme_yolu:
+            try:
+                import datetime as _dt
+                with open(_izleme_yolu, "a", encoding="utf-8") as _f:
+                    _f.write(f"{_dt.datetime.now().strftime('%H:%M:%S.%f')[:-3]} {frame.hex(' ')}\n")
+            except Exception:
+                pass
 
     async def power(self, on: bool) -> None:
         await self._write(build_power(on))

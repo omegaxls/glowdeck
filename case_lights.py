@@ -20,6 +20,7 @@ import re
 import socket
 import struct
 import subprocess
+import sys
 import threading
 import time
 from pathlib import Path
@@ -30,7 +31,11 @@ except Exception:  # tek başına kullanımda dil desteği zorunlu değil
     def T(tr, en=None):
         return tr
 
-ROOT = Path(__file__).resolve().parent
+# PyInstaller ile paketlendiğinde ayarlar exe'nin yanında aranır (control.py ile aynı)
+if getattr(sys, "frozen", False):
+    ROOT = Path(sys.executable).resolve().parent
+else:
+    ROOT = Path(__file__).resolve().parent
 OPENRGB_HOST = "127.0.0.1"
 OPENRGB_PORT = 6742
 
@@ -48,6 +53,7 @@ TIP = {
     "setCustomMode": 1100,
     "updateMode": 1101,
     "saveMode": 1102,
+    "rescan": 140,
 }
 PROTOKOL = 4
 
@@ -249,6 +255,10 @@ class OpenRgbIstemci:
         b = self._istek(TIP["controllerData"], govde, cihaz_id, 8000)
         return _cihaz_coz(b, cihaz_id)
 
+    def yeniden_tara(self) -> None:
+        """OpenRGB'den cihazları yeniden taramasını ister (SDK paket 140, yanıt yok)."""
+        self._gonder(TIP["rescan"], b"", 0)
+
     def led_guncelle(self, cihaz_id: int, renkler: list[tuple[int, int, int]]) -> None:
         n = len(renkler)
         boyut = 4 + 2 + 4 * n
@@ -340,8 +350,13 @@ def port_acik(host: str = OPENRGB_HOST, port: int = OPENRGB_PORT, ms: float = 0.
         return False
 
 
+_sunucu_pid: int | None = None          # bu modülün başlattığı OpenRGB sunucusu
+_son_yeniden_baslatma = 0.0
+
+
 def sunucu_hazirla(zaman_asimi: float = 18.0, log_cb=None) -> bool:
     """OpenRGB SDK sunucusu (port 6742) kapalıysa penceresiz başlatır."""
+    global _sunucu_pid
     if port_acik():
         return True
     exe = openrgb_yolu()
@@ -356,7 +371,8 @@ def sunucu_hazirla(zaman_asimi: float = 18.0, log_cb=None) -> bool:
         if os.name == "nt":
             kw["creationflags"] = CREATE_NO_WINDOW | DETACHED_PROCESS
             kw["close_fds"] = True
-        subprocess.Popen([str(exe), "--server", "--server-port", str(OPENRGB_PORT)], **kw)
+        proc = subprocess.Popen([str(exe), "--server", "--server-port", str(OPENRGB_PORT)], **kw)
+        _sunucu_pid = proc.pid
         if log_cb:
             log_cb(T("OpenRGB SDK sunucusu başlatıldı (kasa ışıkları)",
                      "OpenRGB SDK server started (case lights)"))
@@ -370,6 +386,47 @@ def sunucu_hazirla(zaman_asimi: float = 18.0, log_cb=None) -> bool:
         if port_acik():
             return True
     return False
+
+
+def sunucu_yeniden_baslat(log_cb=None) -> bool:
+    """Bu modülün başlattığı OpenRGB sunucusunu kapatıp yeniden başlatır.
+
+    MonsterTuning / MONSTERRGBLED açıkken başlatılan OpenRGB 0 cihaz bulur;
+    MonsterTuning sonradan kapatılsa bile cihazları kendiliğinden bulmaz.
+    Yalnızca bizim başlattığımız sunucu için çalışır ve 20 saniyede en fazla bir kez.
+    """
+    global _sunucu_pid, _son_yeniden_baslatma
+    if _sunucu_pid is None:
+        return False
+    simdi = time.time()
+    if simdi - _son_yeniden_baslatma < 20.0:
+        return False
+    _son_yeniden_baslatma = simdi
+    if log_cb:
+        log_cb(T("OpenRGB cihaz bulamadı; sunucu yeniden başlatılıyor "
+                 "(MonsterTuning / MONSTERRGBLED açıksa kapatın)",
+                 "OpenRGB found no devices; restarting the server "
+                 "(close MonsterTuning / MONSTERRGBLED if running)"))
+    try:
+        if os.name == "nt":
+            subprocess.run(["taskkill", "/PID", str(_sunucu_pid), "/T", "/F"],
+                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW,
+                           timeout=6)
+        else:
+            os.kill(_sunucu_pid, 9)
+    except Exception:
+        pass
+    _sunucu_pid = None
+    son = time.time() + 3.0
+    while time.time() < son and port_acik():
+        time.sleep(0.15)
+    return sunucu_hazirla(log_cb=log_cb, zaman_asimi=12.0)
+
+
+def _monster_ipucu() -> str:
+    return T("MonsterTuning / MONSTERRGBLED açıksa kapatın: ASRock LED kontrolcüsünü kilitliyor",
+             "If MonsterTuning / MONSTERRGBLED is running, close it: it locks the ASRock LED controller")
 
 
 # --- arka plan sürücüsü -----------------------------------------------------
@@ -491,7 +548,28 @@ class KasaIsik(threading.Thread):
             ist.baglan(4.0)
             sayi = ist.cihaz_sayisi()
             if sayi < 1:
-                raise OpenRgbHata("kontrolcü bulunamadı (Monster Control Center açıksa kapatın)")
+                # 1) Sunucudan cihazları yeniden taramasını iste (SDK paket 140)
+                try:
+                    ist.yeniden_tara()
+                except Exception:
+                    pass
+                time.sleep(1.2)
+                sayi = ist.cihaz_sayisi()
+            if sayi < 1 and _sunucu_pid is not None:
+                # 2) Sunucuyu biz başlattıysak (MonsterTuning açıkken başlamış olabilir)
+                #    kapatıp yeniden başlat; MonsterTuning kapatıldıysa cihazı bulur.
+                ist.kapat()
+                if sunucu_yeniden_baslat(log_cb=self._log):
+                    ist = OpenRgbIstemci(ad="MR Star Kontrol")
+                    ist.baglan(4.0)
+                    time.sleep(2.0)
+                    sayi = ist.cihaz_sayisi()
+            if sayi < 1:
+                if _sunucu_pid is not None:
+                    self._log(T(f"OpenRGB 0 cihaz buldu — {_monster_ipucu()}",
+                                f"OpenRGB found 0 devices — {_monster_ipucu()}"))
+                raise OpenRgbHata(T("kontrolcü yok (MonsterTuning / MONSTERRGBLED açıksa kapatın)",
+                                    "no controller (close MonsterTuning / MONSTERRGBLED if running)"))
             sec = None
             for i in range(sayi):
                 d = ist.cihaz_verisi(i)
@@ -507,7 +585,8 @@ class KasaIsik(threading.Thread):
             ist.kapat()
             self._log(T(f"Kasa ışıkları bağlanamadı: {e}",
                         f"Could not connect to case lights: {e}"))
-            self._durum_yaz(bagli=False, metin="OpenRGB yok")
+            metin = "Kontrolcü yok" if ("kontrolcü" in str(e) or "controller" in str(e).lower()) else "OpenRGB yok"
+            self._durum_yaz(bagli=False, metin=metin)
             return None
 
     # --- iş parçacığı gövdesi -----------------------------------------------
