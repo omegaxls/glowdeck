@@ -1,4 +1,4 @@
-"""MR Star Control — Windows genel kısayolları (RegisterHotKey) arka plan iş parçacığı.
+"""GlowDeck — Windows genel kısayolları (RegisterHotKey) arka plan iş parçacığı.
 
 Kullanım:
     hk = GlobalHotkeys([("guc", MOD_CONTROL | MOD_ALT, 0x4C), ...], callback=..., log_cb=...)

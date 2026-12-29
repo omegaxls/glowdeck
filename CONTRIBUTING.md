@@ -4,7 +4,7 @@ English first, Türkçe aşağıda.
 
 ## English
 
-Thanks for your interest in MR Star Control! Every contribution is welcome:
+Thanks for your interest in GlowDeck! Every contribution is welcome:
 
 ### Bug reports
 - Your Windows version (e.g. Windows 11 26100), LED strip / case model, and the feature you were
@@ -27,7 +27,7 @@ Thanks for your interest in MR Star Control! Every contribution is welcome:
 
 ## Türkçe
 
-MR Star Control'e ilgi gösterdiğin için teşekkürler! Katkıların için özel bir izin gerekmez:
+GlowDeck'e ilgi gösterdiğin için teşekkürler! Katkıların için özel bir izin gerekmez:
 
 ### Hata bildirimi
 - Windows sürümün (ör. Windows 11 26100), LED şerit / kasa modelin ve kullandığın özellik

@@ -170,7 +170,7 @@ class OpenRgbIstemci:
     """OpenRGB SDK için küçük senkron TCP istemcisi."""
 
     def __init__(self, host: str = OPENRGB_HOST, port: int = OPENRGB_PORT,
-                 ad: str = "MR Star Kontrol"):
+                 ad: str = "GlowDeck"):
         self.host = host
         self.port = int(port)
         self.ad = ad
@@ -543,7 +543,7 @@ class KasaIsik(threading.Thread):
             if not sunucu_hazirla(log_cb=self._log):
                 self._durum_yaz(bagli=False, metin="OpenRGB yok")
                 return None
-        ist = OpenRgbIstemci(ad="MR Star Kontrol")
+        ist = OpenRgbIstemci(ad="GlowDeck")
         try:
             ist.baglan(4.0)
             sayi = ist.cihaz_sayisi()
@@ -560,7 +560,7 @@ class KasaIsik(threading.Thread):
                 #    kapatıp yeniden başlat; MonsterTuning kapatıldıysa cihazı bulur.
                 ist.kapat()
                 if sunucu_yeniden_baslat(log_cb=self._log):
-                    ist = OpenRgbIstemci(ad="MR Star Kontrol")
+                    ist = OpenRgbIstemci(ad="GlowDeck")
                     ist.baglan(4.0)
                     time.sleep(2.0)
                     sayi = ist.cihaz_sayisi()

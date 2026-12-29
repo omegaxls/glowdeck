@@ -1,4 +1,4 @@
-"""MR Star Kontrol — PC'den MR Star LED şeridi kontrol merkezi.
+"""GlowDeck — PC'den MR Star LED şeridi ve çevre birim ışığı kontrol merkezi.
 
 Tek pencerede:
   - Işık aç/kapat + parlaklık
@@ -47,7 +47,7 @@ KONTROL_AYAR = ROOT / "control-settings.json"
 PID_DOSYA = ROOT / "ambience.pid"
 VBS_DOSYA = ROOT / "start-hidden.vbs"
 LOG_DOSYA = ROOT / "control.log"
-IKON_DOSYA = ROOT / "mrstar.ico"
+IKON_DOSYA = ROOT / "glowdeck.ico"
 
 CREATE_NO_WINDOW = 0x08000000
 STILL_ACTIVE = 259
@@ -109,8 +109,8 @@ SUCCESS_FG = "#8df0bd"
 SUCCESS_KENAR = "#2c6a52"
 
 # pencereler arası "pencereyi göster / çıkış" sinyalleri (ikinci örnek birinciye iletir)
-GOSTER_OLAYI = "Local\\MrStarKontrolGoster"
-CIKIS_OLAYI = "Local\\MrStarKontrolCikis"
+GOSTER_OLAYI = "Local\\GlowDeckGoster"
+CIKIS_OLAYI = "Local\\GlowDeckCikis"
 
 # font aileleri (root oluşturulunca _fontlari_sec ile seçilir)
 F_BASLIK = "Segoe UI"
@@ -855,11 +855,11 @@ class BleKontrol(threading.Thread):
         hs = (float(hue), float(sat))
         if (zorla or self._ekran_son_hs is None
                 or _hs_fark((float(self._ekran_son_hs[0]), float(self._ekran_son_hs[1])), hs) >= 2.0):
-            await dev._write(build_color_hs(hue, sat))
+            await dev._write(build_color_hs(hue, sat), response=False)
             self._ekran_son_hs = (hue, sat)
             self._yazim += 1
         if zorla or self._ekran_son_par != par_top:
-            await dev._write(build_brightness(par_top))
+            await dev._write(build_brightness(par_top), response=False)
             self._ekran_son_par = par_top
             self._yazim += 1
         self._yayin_rgb(hsv_den_rgb(hue, sat, par_top))
@@ -918,6 +918,12 @@ class BleKontrol(threading.Thread):
                 if self._birak:
                     continue
                 try:
+                    # Hızlı art arda renk tıklamalarında aradaki renkleri atla:
+                    # yalnızca en son istenen renk uygulanır (gecikme birikmesin).
+                    renk_indisleri = [i for i, k in enumerate(komutlar) if k and k[0] == "renk"]
+                    if len(renk_indisleri) > 1:
+                        atla = set(renk_indisleri[:-1])
+                        komutlar = [k for i, k in enumerate(komutlar) if i not in atla]
                     for k in komutlar:
                         await self._komut(dev, k)
                     if self.tur == "tema" and self.tema_ad and not self.kapali:
@@ -954,30 +960,52 @@ class BleKontrol(threading.Thread):
 
     # --- çerçeve gönderimleri ----------------------------------------------
 
-    async def _renk_moduna_gec(self, dev: MrStar) -> None:
-        """Yalnızca cihaz efekt modundaysa sabit renk moduna döndürür."""
-        if self._cihaz_efekt:
-            await dev._write(build_static())
+    async def _yaz(self, dev: MrStar, *cerceveler: bytes, tekrar: int = 2,
+                   ara: float = 0.06) -> None:
+        """Komut çerçevelerini güvenilir biçimde gönderir.
+
+        Şeridin BLE modülü tek çerçeveleri ara sıra sessizce düşürebiliyor
+        (yanıtsız yazmada daha sık). Bu yüzden statik/efekt/parlaklık gibi komut
+        çerçeveleri kısa arayla birkaç kez tekrarlanır; aynı çerçevenin tekrarı
+        zararsızdır. Tema/ekran animasyon kareleri hız için bunu kullanmaz.
+        """
+        son = len(cerceveler) - 1
+        for fi, fr in enumerate(cerceveler):
+            for i in range(max(1, tekrar)):
+                await dev._write(fr)
+                if i < tekrar - 1 or fi < son:
+                    await asyncio.sleep(ara)
+
+    async def _renk_moduna_gec(self, dev: MrStar, zorla: bool = False) -> None:
+        """Cihazı sabit renk moduna alır.
+
+        Bağlantı kurulunca `zorla=True` ile çağrılır: uygulama kapalıyken ya da bağlantı
+        düşüp yeniden kurulduğunda cihazın hangi modda olduğu bilinmez; efekt/müzik modunda
+        kalmışsa renk çerçeveleri yok sayılır. Bu yüzden ilk bağlantıda statik mod çerçevesi
+        her zaman gönderilir.
+        """
+        if zorla or self._cihaz_efekt:
+            await self._yaz(dev, build_static())
             self._cihaz_efekt = False
 
     async def _statik_yaz(self, dev: MrStar) -> None:
         # Rengi önce yaz: mod geçişi sırasında cihazın kayıtlı (pembe olabilen)
         # varsayılan rengi bir an görünmesin.
-        await dev._write(build_color_hs(self.h, self.s))
+        cerceveler = [build_color_hs(self.h, self.s)]
         if self._cihaz_efekt:
-            await dev._write(build_static())
+            cerceveler += [build_static(), build_color_hs(self.h, self.s)]
             self._cihaz_efekt = False
-            await dev._write(build_color_hs(self.h, self.s))
-        await dev._write(build_brightness(self.parlaklik))
+        cerceveler.append(build_brightness(self.parlaklik))
+        await self._yaz(dev, *cerceveler)
         self._yazim += 1
         self._yayin_rgb(hsv_den_rgb(self.h, self.s, self.parlaklik))
 
     async def _efekt_yaz(self, dev: MrStar) -> None:
-        await dev._write(build_mode(int(self.efekt)))
-        await dev._write(build_speed(self.efekt_hiz))
-        await dev._write(build_direction(self.yon_ileri))
-        await dev._write(build_color_hs(self.h, self.s))
-        await dev._write(build_brightness(self.parlaklik))
+        await self._yaz(dev, build_mode(int(self.efekt)),
+                        build_speed(self.efekt_hiz),
+                        build_direction(self.yon_ileri),
+                        build_color_hs(self.h, self.s),
+                        build_brightness(self.parlaklik))
         self._cihaz_efekt = True
         self._yazim += 1
         self._yayin_rgb(hsv_den_rgb(self.h, self.s, self.parlaklik))
@@ -992,23 +1020,23 @@ class BleKontrol(threading.Thread):
         h, s, par = temalar.hesapla(self.tema_ad or "dune", self._tema_t)
         par_top = max(1, min(100, int(round(par * self.parlaklik / 100.0))))
         if zorla or self._son_tema_hs is None or _hs_fark(self._son_tema_hs, (h, s)) >= 1.0:
-            await dev._write(build_color_hs(h, s))
+            await dev._write(build_color_hs(h, s), response=False)
             self._son_tema_hs = (h, s)
             self._yazim += 1
         if zorla or self._son_tema_par is None or self._son_tema_par != par_top:
-            await dev._write(build_brightness(par_top))
+            await dev._write(build_brightness(par_top), response=False)
             self._son_tema_par = par_top
             self._yazim += 1
         self._yayin_rgb(hsv_den_rgb(h, s, par_top))
 
     async def _tam_uygula(self, dev: MrStar) -> None:
         if self.kapali:
-            await dev._write(_kapatma_cercevesi())
+            await self._yaz(dev, _kapatma_cercevesi())
             self._yayin_rgb((0, 0, 0))
             return
         if self.tur == "tema" and self.tema_ad:
             self._ekran_kapat()
-            await self._renk_moduna_gec(dev)
+            await self._renk_moduna_gec(dev, zorla=True)
             self._son_tema_hs = None
             self._son_tema_par = None
             self._son_t = time.perf_counter()
@@ -1025,13 +1053,15 @@ class BleKontrol(threading.Thread):
                             f"Could not start screen tracking: {_kisa(e, 60)}"))
                 self._ekran_kapat()
                 self.tur = "static"
+                await self._renk_moduna_gec(dev, zorla=True)
                 await self._statik_yaz(dev)
                 return
-            await self._renk_moduna_gec(dev)
+            await self._renk_moduna_gec(dev, zorla=True)
             await self._ekran_kare(dev, zorla=True)
         else:
             self._ekran_kapat()
             self.tur = "static"
+            await self._renk_moduna_gec(dev, zorla=True)
             await self._statik_yaz(dev)
 
     async def _komut(self, dev: MrStar, k: tuple) -> None:
@@ -1057,20 +1087,20 @@ class BleKontrol(threading.Thread):
                 if self._son_tema_hs is not None:
                     h, s, par = temalar.hesapla(self.tema_ad, self._tema_t)
                     par_top = max(1, min(100, int(round(par * self.parlaklik / 100.0))))
-                    await dev._write(build_brightness(par_top))
+                    await dev._write(build_brightness(par_top), response=False)
                     self._son_tema_par = par_top
                     self._yayin_rgb(hsv_den_rgb(h, s, par_top))
             elif self.tur == "ekran":
-                await dev._write(build_brightness(self.parlaklik))
+                await self._yaz(dev, build_brightness(self.parlaklik))
                 self._ekran_son_par = self.parlaklik
                 if self._ekran_hs is not None:
                     self._yayin_rgb(hsv_den_rgb(self._ekran_hs[0], self._ekran_hs[1], self.parlaklik))
             else:
-                await dev._write(build_brightness(self.parlaklik))
+                await self._yaz(dev, build_brightness(self.parlaklik))
                 self._yayin_rgb(hsv_den_rgb(self.h, self.s, self.parlaklik))
         elif ad == "kapat":
             self.kapali = True
-            await dev._write(_kapatma_cercevesi())
+            await self._yaz(dev, _kapatma_cercevesi())
             self._yazim += 1
             self._yayin_rgb((0, 0, 0))
             self._kapat_olayi.set()
@@ -1143,13 +1173,13 @@ class BleKontrol(threading.Thread):
         elif ad == "efekt_hiz":
             self.efekt_hiz = max(0, min(100, int(round(float(k[1])))))
             if self.tur == "efekt" and not self.kapali:
-                await dev._write(build_speed(self.efekt_hiz))
+                await self._yaz(dev, build_speed(self.efekt_hiz))
         elif ad == "tema_hiz":
             self.tema_hiz = max(0.25, min(3.0, float(k[1])))
         elif ad == "yon":
             self.yon_ileri = bool(k[1])
             if self.tur == "efekt" and not self.kapali:
-                await dev._write(build_direction(self.yon_ileri))
+                await self._yaz(dev, build_direction(self.yon_ileri))
         elif ad == "yeniden":
             await self._tam_uygula(dev)
 
@@ -1717,7 +1747,7 @@ class KontrolUygulamasi:
     def __init__(self, root: tk.Tk):
         self.root = root
         self.root.withdraw()
-        self.root.title(T("MR Star Kontrol", "MR Star Control"))
+        self.root.title(T("GlowDeck", "GlowDeck"))
         self.root.configure(bg=BG)
         _ikon_hazirla()
         try:
@@ -2035,7 +2065,7 @@ class KontrolUygulamasi:
         self._logo_ciz(logo)
         baslik_kutu = tk.Frame(sol, bg=BG)
         baslik_kutu.pack(side="left")
-        tk.Label(baslik_kutu, text="MR Star", bg=BG, fg=FG,
+        tk.Label(baslik_kutu, text="GlowDeck", bg=BG, fg=FG,
                  font=f_b(21, True)).pack(anchor="w")
         tk.Label(baslik_kutu,
                  text=T("Kontrol Merkezi  ·  ışık, renk, tema ve ekran ambiyansı",
@@ -3819,7 +3849,7 @@ class KontrolUygulamasi:
         z = self._zamanlama()
         win = tk.Toplevel(self.root)
         win.withdraw()
-        win.title(T("MR Star — Ayarlar", "MR Star — Settings"))
+        win.title(T("GlowDeck — Ayarlar", "GlowDeck — Settings"))
         win.configure(bg=BG)
         win.resizable(False, False)
         win.transient(self.root)
@@ -4046,7 +4076,7 @@ class KontrolUygulamasi:
         try:
             menu = self._tepsi_menusu()
             self._tepsi = pystray.Icon("mrstar_kontrol", gorsel,
-                                       T("MR Star Kontrol", "MR Star Control"), menu)
+                                       T("GlowDeck", "GlowDeck"), menu)
             threading.Thread(target=self._tepsi.run, name="mrstar-tepsi", daemon=True).start()
         except Exception as e:
             self._tepsi = None
@@ -4077,11 +4107,11 @@ class KontrolUygulamasi:
             self._tepsi_bildirdi = True
             try:
                 self._tepsi.notify(
-                    T("MR Star Kontrol arka planda çalışmaya devam ediyor. "
+                    T("GlowDeck arka planda çalışmaya devam ediyor. "
                       "Açmak için bu simgeye tıkla.",
-                      "MR Star Control keeps running in the background. "
+                      "GlowDeck keeps running in the background. "
                       "Click this icon to open it."),
-                    T("MR Star Kontrol", "MR Star Control"))
+                    T("GlowDeck", "GlowDeck"))
             except Exception:
                 pass
 
@@ -4160,7 +4190,7 @@ class KontrolUygulamasi:
 
     def _dili_yenile(self) -> None:
         try:
-            self.root.title(T("MR Star Kontrol", "MR Star Control"))
+            self.root.title(T("GlowDeck", "GlowDeck"))
             for w in self.root.winfo_children():
                 try:
                     w.destroy()
@@ -4202,7 +4232,7 @@ class KontrolUygulamasi:
             if self._tepsi is not None:
                 try:
                     self._tepsi.menu = self._tepsi_menusu()
-                    self._tepsi.title = T("MR Star Kontrol", "MR Star Control")
+                    self._tepsi.title = T("GlowDeck", "GlowDeck")
                     self._tepsi.update_menu()
                 except Exception:
                     pass
@@ -4224,7 +4254,7 @@ class KontrolUygulamasi:
         try:
             from tkinter import messagebox
             tamam = messagebox.askokcancel(
-                T("MR Star Kontrol — Çıkış", "MR Star Control — Exit"),
+                T("GlowDeck — Çıkış", "GlowDeck — Exit"),
                 T("Uygulama tamamen kapanacak; şerit, kasa, klavye ve fare ışıkları söndürülecek.\n\n"
                   "Arka planda çalışmaya devam etmesi için pencereyi kapatman (X) yeterli.",
                   "The app will close completely; the strip, case, keyboard and mouse lights will be turned off.\n\n"
@@ -4487,7 +4517,7 @@ def _tek_ornek_mutex():
         k32.CreateMutexW.argtypes = [ctypes.c_void_p, ctypes.c_bool, ctypes.c_wchar_p]
         k32.CreateMutexW.restype = ctypes.c_void_p
         k32.CloseHandle.argtypes = [ctypes.c_void_p]
-        h = k32.CreateMutexW(None, False, "Local\\MrStarKontrolTek")
+        h = k32.CreateMutexW(None, False, "Local\\GlowDeckTek")
         if not h:
             return None
         if k32.GetLastError() == 183:  # ERROR_ALREADY_EXISTS
@@ -4536,9 +4566,9 @@ def main() -> None:
         try:
             ctypes.windll.user32.MessageBoxW(
                 None,
-                T("MR Star Kontrol zaten açık. Tepsi simgesinden açabilirsin.",
-                  "MR Star Control is already running. You can open it from the tray icon."),
-                T("MR Star Kontrol", "MR Star Control"), 0x40)
+                T("GlowDeck zaten açık. Tepsi simgesinden açabilirsin.",
+                  "GlowDeck is already running. You can open it from the tray icon."),
+                T("GlowDeck", "GlowDeck"), 0x40)
         except Exception:
             pass
         return

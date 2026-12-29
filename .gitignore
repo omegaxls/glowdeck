@@ -21,4 +21,4 @@ peripheral-backup.json
 ble-writes.log
 
 # Built exe (available in Releases)
-MRStarControl.exe
+GlowDeck.exe

@@ -1,4 +1,4 @@
-"""MR Star Kontrol - iki dilli destek (Türkçe / English).
+"""GlowDeck - iki dilli destek (Türkçe / English).
 
 Dil seçimi sırası:
   1) Komut satırı: --dil en | --dil tr  (--lang aynı işi görür)

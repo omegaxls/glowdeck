@@ -1,4 +1,4 @@
-"""MR Star PC taraflı animasyonlu temalar.
+"""GlowDeck PC taraflı animasyonlu temalar.
 
 Her tema `f(t)` biçiminde bir fonksiyondur; `t` saniye cinsinden (hız çarpanıyla
 biriktirilmiş) zamandır. Dönüş: (hue 0-360, sat 0-1000, parlaklik 1-100).

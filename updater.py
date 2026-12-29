@@ -1,4 +1,4 @@
-"""MR Star Control — GitHub Releases üzerinden sürüm denetimi.
+"""GlowDeck — GitHub Releases üzerinden sürüm denetimi.
 
 Ağ isteği yalnızca açıkça çağrıldığında yapılır (uygulama açılışında arka plan
 iş parçacığından); hata durumunda sessizce None döner.
@@ -36,7 +36,7 @@ def son_surum_bul(zaman_asimi: float = 6.0) -> str | None:
     try:
         istek = urllib.request.Request(
             API_ADRESI,
-            headers={"User-Agent": f"MRStarControl/{SURUM}",
+            headers={"User-Agent": f"GlowDeck/{SURUM}",
                      "Accept": "application/vnd.github+json"},
         )
         with urllib.request.urlopen(istek, timeout=zaman_asimi) as yanit:

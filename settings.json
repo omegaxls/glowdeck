@@ -15,5 +15,6 @@
     "otomatik_baslat_mod": "dune",
     "kilitte_kapat": true,
     "muzik_kaynak": "loopback",
-    "muzik_girdi": ""
+    "muzik_girdi": "",
+    "openrgb_exe": ""
 }

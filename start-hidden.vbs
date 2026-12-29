@@ -1,4 +1,4 @@
-' MR Star ambiyansini gizli pencerede baslatir (siyah konsol acilmaz).
+' GlowDeck ambiyansini gizli pencerede baslatir (siyah konsol acilmaz).
 ' Kullanim: wscript start-hidden.vbs [ambience.py'ye gecirilecek argumanlar...]
 Set sh = CreateObject("WScript.Shell")
 Set fso = CreateObject("Scripting.FileSystemObject")

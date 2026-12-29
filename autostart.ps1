@@ -1,8 +1,8 @@
-$ErrorActionPreference = 'Stop'
+﻿$ErrorActionPreference = 'Stop'
 $proje = Split-Path -Parent $MyInvocation.MyCommand.Path
-$exe = Join-Path $proje 'MRStarControl.exe'
+$exe = Join-Path $proje 'GlowDeck.exe'
 $vbs = Join-Path $proje 'start-hidden.vbs'
-$gorev = 'MrStarAmbiyans'
+$gorev = 'GlowDeckAmbiyans'
 
 # settings.json icindeki otomatik_baslat_mod (yoksa pencere)
 $mod = 'pencere'
@@ -31,7 +31,7 @@ $ayarlar = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoin
 $asil = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -LogonType Interactive -RunLevel Limited
 
 Register-ScheduledTask -TaskName $gorev -Action $eylem -Trigger $tetik -Settings $ayarlar `
-    -Principal $asil -Description 'MR Star LED ekran ambiyansi (oturum acilinca arka planda baslar)' -Force | Out-Null
+    -Principal $asil -Description 'GlowDeck ekran ambiyansi (oturum acilinca arka planda baslar)' -Force | Out-Null
 
 Write-Host "Otomatik baslatma kuruldu: gorev '$gorev' (oturum acilinca +20 sn, mod=$mod, arka plan, konsol yok)."
 Write-Host "Kaldirmak icin: autostart-remove.bat"

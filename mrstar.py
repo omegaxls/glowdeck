@@ -104,6 +104,11 @@ class MrStar:
         self.address = address
         self.client: BleakClient | None = None
         self._last_power: bool | None = None
+        self._koptu = False
+
+    def _baglanti_koptu(self, _client=None) -> None:
+        """Windows bağlantıyı düşürdüğünde haber verir; döngü hemen yeniden bağlanır."""
+        self._koptu = True
 
     async def connect(self, timeout: float = 10.0) -> None:
         address = self.address
@@ -111,7 +116,8 @@ class MrStar:
             # Kayıtlı adres (ör. settings.json içindeki mac) ile bağlanmayı dene;
             # cihazın adresi değişmişse isimle taramaya düş.
             try:
-                self.client = BleakClient(address, timeout=timeout)
+                self._koptu = False
+                self.client = BleakClient(address, timeout=timeout, disconnected_callback=self._baglanti_koptu)
                 await self.client.connect()
                 self._last_power = None
                 return
@@ -123,7 +129,8 @@ class MrStar:
             raise RuntimeError("MR Star cihazı bulunamadı (GATT--DEMO). Açık mı?")
         address = dev.address
         self.address = address
-        self.client = BleakClient(address, timeout=timeout)
+        self._koptu = False
+        self.client = BleakClient(address, timeout=timeout, disconnected_callback=self._baglanti_koptu)
         await self.client.connect()
         self._last_power = None
 
@@ -134,12 +141,25 @@ class MrStar:
 
     @property
     def connected(self) -> bool:
-        return bool(self.client and self.client.is_connected)
+        return bool(self.client and self.client.is_connected and not self._koptu)
 
-    async def _write(self, frame: bytes) -> None:
+    async def _write(self, frame: bytes, response: bool | None = None) -> None:
+        """Çerçeveyi yazar.
+
+        `response=None` (varsayılan) güvenilir moddur: GATT yanıtlı yazma
+        (`response=True`) kullanılır; karakteristik yanıtlı yazmayı desteklemiyorsa
+        ya da hata verirse yanıtsız yazmaya düşülür. Animasyon kareleri hız için
+        `response=False` geçebilir.
+        """
         if not self.connected:
             await self.connect()
-        await self.client.write_gatt_char(WRITE_CHAR, frame, response=False)
+        if response is True:
+            try:
+                await self.client.write_gatt_char(WRITE_CHAR, frame, response=True)
+            except Exception:
+                await self.client.write_gatt_char(WRITE_CHAR, frame, response=False)
+        else:
+            await self.client.write_gatt_char(WRITE_CHAR, frame, response=bool(response))
         if _izleme_yolu:
             try:
                 import datetime as _dt

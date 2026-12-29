@@ -1,13 +1,11 @@
-# MR Star LED — PC kontrolü + ekran & müzik ambiyansı
+# GlowDeck — PC kontrolü + ekran & müzik ambiyansı
 
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ff69b4?logo=github)](https://github.com/sponsors/omegaxls)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 [English](README.md) · **Türkçe**
 
-![MR Star Control ekran görüntüsü](screenshot.png)
-
-**MR Star Control**, **MR Star BLE LED şeridini** (`GATT--DEMO` olarak görünür, ör.
+**GlowDeck**, **MR Star BLE LED şeridini** (`GATT--DEMO` olarak görünür, ör.
 `E4:98:BB:CC:FE:28`) **OpenRGB kasa ışıklarınla** (ASRock Monster Semruk Z790 ile test edildi,
 256 LED) birlikte kontrol eden ve desteklenen bir **klavye** (AJAZZ AK820 Pro, 2.4 GHz alıcı ya da
 kablolu) ile **farenin** (Pusat Ghost Pro Wireless) ışıklarını bu renge senkronlayan bağımsız bir
@@ -107,6 +105,8 @@ Durum `control-settings.json`, işlem kaydı `control.log` dosyasında (exe'nin 
 
 ### 1.1.0'daki yenilikler
 
+- **Yeni ad: GlowDeck** — uygulama MR Star Control'den GlowDeck'e taşındı (exe, kurulum, pencere/tepsi başlıkları, zamanlanmış görev, kısayollar); MR Star şerit protokolü ve `control-settings.json` değişmedi.
+- **Yeniden bağlanma nöbetçisi** — Bleak'in bağlantı kopma geri çağrısı düşen bağlantıyı hemen işaretler; şerit bağlantısı başkasına geçerse (ör. telefon) ya da sessizce düşerse uygulama hemen yeniden bağlanır.
 - **Klavye + fare ışık senkronu** — AJAZZ AK820 Pro (2.4 GHz / kablolu) ve Pusat Ghost Pro
   Wireless şerit rengini takip eder; Işık kartında cihaz başına senkron düğmeleri ve durum satırı;
   tam çıkışta ışıklar söner (`peripheral_lights.py`, `hidapi`).
@@ -119,21 +119,19 @@ Durum `control-settings.json`, işlem kaydı `control.log` dosyasında (exe'nin 
 - **BLE tanılama** — `MRSTAR_BLE_TRACE=1` ile şeride yazılan her çerçeve saat damgasıyla
   `ble-writes.log` dosyasına yazılır (varsayılan kapalı).
 
-![Ayarlar penceresi](screenshot-settings.png)
-
 ## Kurulum (Windows)
 
-[Releases](../../releases/latest) sayfasından **`MRStarSetup-1.1.0.exe`** dosyasını indir (~30 MB).
+[Releases](../../releases/latest) sayfasından **`GlowDeckSetup-1.1.0.exe`** dosyasını indir (~30 MB).
 
 - İlk sihirbaz sayfası dili sorar (Türkçe / English); sihirbazın tamamı seçilen dilde açılır.
-- Yönetici izni gerekmez (`PrivilegesRequired=lowest`): `%LOCALAPPDATA%\Programs\MR Star Control`
+- Yönetici izni gerekmez (`PrivilegesRequired=lowest`): `%LOCALAPPDATA%\Programs\GlowDeck`
   klasörüne kurulur; başlat menüsü girdisi ve masaüstü kısayolu (varsayılan işaretli) oluşur.
 - Seçilen dil kurulum klasörüne `language.txt` olarak yazılır.
-- Kurulum/güncelleme öncesi çalışan `MRStarControl.exe`'ye önce `--cikis` gönderilir (ışıklar
+- Kurulum/güncelleme öncesi çalışan `GlowDeck.exe`'ye önce `--cikis` gönderilir (ışıklar
   güvenle kapanır), kapanmazsa `taskkill /F` yedeği devreye girer; kaldırmada da aynı kapatma
   yapılır. `settings.json` yalnızca yoksa kopyalanır (ayarların güncellemelerden etkilenmez).
 - Sessiz kurulum örneği:
-  `MRStarSetup-1.1.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\MRStar"`
+  `GlowDeckSetup-1.1.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\GlowDeck"`
 
 ### Kaynak koddan çalıştırma
 
@@ -151,15 +149,15 @@ Dil seçimi: `--dil tr|en` (ya da `--lang`) > `language.txt` > Windows arayüz d
 ## Ambiyans uygulaması (`ambience.py`)
 
 Ambiyans süreci tek başına da çalışabilir (kontrol uygulaması paketliyken onu
-`MRStarControl.exe --ambiyans --mod <mod>` ile başlatır):
+`GlowDeck.exe --ambiyans --mod <mod>` ile başlatır):
 
 - **Tepsi menüsü:** Durum (mod, fps, takip edilen pencere), **Mod ▸** (pencere, oyun, film, müzik,
   dune, ortalama, baskın, kenar — `settings.json`a yazılır ve anında uygulanır), **Işıkları
   duraklat**, **Parlaklık tavanı ▸** (25/50/75/100), **Ayarlar…** (kaydırmalı panel: mod, fps,
   parlaklık, doygunluk, yumuşatma, eşik, minimum parlaklık, bayraklar, müzik kaynağı), **Çıkış**.
 - **Masaüstü yardımcıları:** `start.bat` (gizli çalışır, tepsi simgesiyle), `game.bat` (`--mod oyun`),
-  `stop.bat`, `autostart.bat` (`MrStarAmbiyans` görevini kurar; oturum açılışından 20 sn sonra
-  `otomatik_baslat_mod` ile başlar), `autostart-remove.bat`, `MRStarControl.bat`.
+  `stop.bat`, `autostart.bat` (`GlowDeckAmbiyans` görevini kurar; oturum açılışından 20 sn sonra
+  `otomatik_baslat_mod` ile başlar), `autostart-remove.bat`, `GlowDeck.bat`.
 - **Kilit / kapanma / uyku:** Ekran kilitlenince şerit kapatılır, kilit açılınca geri gelir
   (`settings.json` → `kilitte_kapat: true`); kapanma/oturum kapatma ve uyku öncesi şerit söndürülür,
   uyanınca bağlantı ve son renk tazelenir.
@@ -215,25 +213,25 @@ Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma
 
 ## Komut satırı
 
-- Kontrol uygulaması: `MRStarControl.exe` (masaüstü kısayolu / `MRStarControl.bat`) ya da geliştirme
+- Kontrol uygulaması: `GlowDeck.exe` (masaüstü kısayolu / `GlowDeck.bat`) ya da geliştirme
   için `.venv\Scripts\python.exe control.py`
-- Kontrol uygulamasını tamamen kapat (ışıklar söner): `MRStarControl.exe --cikis`
+- Kontrol uygulamasını tamamen kapat (ışıklar söner): `GlowDeck.exe --cikis`
   (pencereyi X ile kapatmak yalnızca tepsiye küçültür)
-- Dil: `MRStarControl.exe --dil en` (ya da `--lang tr`); kalıcı seçim `language.txt`
+- Dil: `GlowDeck.exe --dil en` (ya da `--lang tr`); kalıcı seçim `language.txt`
 - Exe derleme:
 
   ```powershell
   .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --windowed `
-    --name MRStarControl --icon mrstar.ico `
+    --name GlowDeck --icon glowdeck.ico `
     --hidden-import pystray._win32 --hidden-import PIL.ImageTk --hidden-import PIL._imagingtk `
     --hidden-import hid `
     control.py
   ```
 
-  `dist\MRStarControl.exe` dosyasını proje köküne kopyala.
+  `dist\GlowDeck.exe` dosyasını proje köküne kopyala.
 - Kurulum paketi:
-  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\MRStarSetup.iss` → `release\MRStarSetup-1.1.0.exe`
-  (önce exe'yi derleyip köke kopyala; betik: `installer\MRStarSetup.iss`, diller:
+  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\GlowDeckSetup.iss` → `release\GlowDeckSetup-1.1.0.exe`
+  (önce exe'yi derleyip köke kopyala; betik: `installer\GlowDeckSetup.iss`, diller:
   `installer\lang_tr.txt`, `installer\lang_en.txt`)
 - Ambiyans tek başına: `.venv\Scripts\python.exe ambience.py --mod oyun`
   (test: `--sure 10 --istatistik --tepsi-yok`)
@@ -243,7 +241,7 @@ Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma
 
 ## Dosyalar
 
-- `control.py` — **MR Star Control** ana uygulaması (renk, parlaklık, efekt, tema, sahne,
+- `control.py` — **GlowDeck** ana uygulaması (renk, parlaklık, efekt, tema, sahne,
   zamanlama, kısayol, ekran takibi, ambiyans yönetimi, kasa ışıkları, TR/EN)
 - `hotkeys.py` — Windows global kısayolları (`RegisterHotKey` iş parçacığı)
 - `updater.py` — GitHub Releases sürüm denetimi
@@ -260,9 +258,9 @@ Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma
 - `mrstar.py` / `mrstar_cli.py` / `scan.py` — BLE protokolü, CLI ve cihaz tarama yardımcısı
 - `settings.json` — ambiyans varsayılanları; `control-settings.json` / `control.log` — uygulama
   durumu ve log (çalışırken oluşur, git'e girmez)
-- `installer/` — Inno Setup betiği (`MRStarSetup.iss`) ve dil dosyaları
+- `installer/` — Inno Setup betiği (`GlowDeckSetup.iss`) ve dil dosyaları
 - `start.bat`, `game.bat`, `stop.bat`, `stop.vbs`, `start-hidden.vbs`, `autostart*.bat/.ps1`,
-  `MRStarControl.bat` — başlatıcılar ve otomatik başlatma yardımcıları
+  `GlowDeck.bat` — başlatıcılar ve otomatik başlatma yardımcıları
 - `.github/FUNDING.yml`, `LICENSE` (MIT), `CONTRIBUTING.md`
 
 ## Nasıl geliştirildi (AI açıklaması)
@@ -286,7 +284,7 @@ Proje hoşuna gittiyse geliştirmeye devam etmem için destek olabilirsin:
 
 ### Destekçiler
 
-MR Star Control'ü destekleyen herkese teşekkürler! 💜
+GlowDeck'ü destekleyen herkese teşekkürler! 💜
 
 _Henüz sponsor yok — [ilk sen ol](https://github.com/sponsors/omegaxls)._
 

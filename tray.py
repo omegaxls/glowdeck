@@ -1,4 +1,4 @@
-"""MR Star LED tepsi simgesi + ayar paneli.
+"""GlowDeck tepsi simgesi + ayar paneli.
 
 Sağ alttaki tepsi simgesine sağ tık: mod seç, duraklat, parlaklık, Ayarlar..., Çıkış.
 Ayarlar penceresi tkinter ile açılır; Kaydet'e basınca settings.json yazılır ve
@@ -163,7 +163,7 @@ class Tepsi:
             pystray.MenuItem("Ayarlar...", self._ayarlar),
             pystray.MenuItem("Çıkış (ambiyansı tamamen kapat)", self._cikis),
         )
-        self._icon = pystray.Icon("mrstar-led", self._simge_olustur(), "MR Star LED", menu)
+        self._icon = pystray.Icon("glowdeck", self._simge_olustur(), "GlowDeck", menu)
         threading.Thread(target=self._icon.run, name="mrstar-tepsi-loop", daemon=True).start()
         return True
 
@@ -196,7 +196,7 @@ class Tepsi:
 
         ayar = dict(self._ayar_oku())
         root = tk.Tk()
-        root.title("MR Star LED — Ayarlar")
+        root.title("GlowDeck — Ayarlar")
         root.configure(bg=BG)
         root.resizable(False, False)
         try:
@@ -210,7 +210,7 @@ class Tepsi:
         y = max(0, (root.winfo_screenheight() - yukseklik) // 2)
         root.geometry(f"{genislik}x{yukseklik}+{x}+{y}")
 
-        baslik = tk.Label(root, text="MR STAR LED", bg=BG, fg=VURGU,
+        baslik = tk.Label(root, text="GLOWDECK", bg=BG, fg=VURGU,
                           font=("Segoe UI", 15, "bold"))
         baslik.pack(anchor="w", padx=18, pady=(14, 0))
         tk.Label(root, text="Değişiklikler Kaydet'e basınca anında uygulanır.",

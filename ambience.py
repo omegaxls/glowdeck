@@ -1,4 +1,4 @@
-"""Ekrana / sese göre MR Star LED ambiyans (BLE).
+"""Ekrana / sese göre GlowDeck ambiyans (MR Star LED şerit, BLE).
 
 Ekranı yakalar (ya da müzik modunda PC sesini dinler), rengi hesaplar ve şeride
 HSV olarak yollar.
@@ -39,7 +39,7 @@ HATA_DOSYA = ROOT / "ambience.log"
 MODLAR = ("pencere", "oyun", "film", "muzik", "dune", "ortalama", "baskin", "kenar")
 
 VARSAYILAN = {
-    "mac": "E4:98:BB:CC:FE:28",
+    "mac": "",                # boşsa GATT--DEMO adlı şerit taranır; ör. "E4:98:BB:CC:FE:28"
     "mod": "pencere",         # pencere | oyun | film | muzik | dune | ortalama | baskin | kenar
     "monitor": 1,             # 1 = ana ekran, 2 = ikinci ekran, 0 = tüm ekranlar
     "fps": 60,
@@ -931,9 +931,9 @@ async def calis(ayar: dict) -> None:
                     if not dev.connected:
                         log_yaz("Baglanti koptu, yeniden baglaniyor...")
                         await dev.connect()
-                    await dev._write(_frame_color(hue, sat))
+                    await dev._write(_frame_color(hue, sat), response=False)
                     if par != son_p:
-                        await dev._write(_frame_bright(par))
+                        await dev._write(_frame_bright(par), response=False)
                     son_h, son_s, son_p = hue, sat, par
                     zorla_yaz = False
                     kare += 1
@@ -983,7 +983,7 @@ async def calis(ayar: dict) -> None:
 
 
 def main() -> None:
-    p = argparse.ArgumentParser(description="MR Star ekran ambiyansı")
+    p = argparse.ArgumentParser(description="GlowDeck ekran ambiyansı")
     p.add_argument("--mod", choices=list(MODLAR))
     p.add_argument("--fps", type=int)
     p.add_argument("--monitor", type=int)

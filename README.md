@@ -1,13 +1,11 @@
-# MR Star LED — PC control + screen & music ambience
+# GlowDeck — PC control + screen & music ambience
 
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ff69b4?logo=github)](https://github.com/sponsors/omegaxls)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
 **English** · [Türkçe](README.tr.md)
 
-![MR Star Control screenshot](screenshot.png)
-
-**MR Star Control** is a standalone Windows app that controls the **MR Star BLE LED strip**
+**GlowDeck** is a standalone Windows app that controls the **MR Star BLE LED strip**
 (advertised as `GATT--DEMO`, e.g. `E4:98:BB:CC:FE:28`) together with your **OpenRGB case lights**
 (tested with ASRock Monster Semruk Z790, 256 LEDs) and syncs the lights of a supported **keyboard**
 (AJAZZ AK820 Pro, 2.4 GHz dongle or wired) and **mouse** (Pusat Ghost Pro Wireless). One dark,
@@ -103,6 +101,8 @@ State is stored in `control-settings.json` and the log in `control.log` (next to
 
 ### What's new in 1.1.0
 
+- **New name: GlowDeck** — the app was renamed from MR Star Control to GlowDeck (exe, installer, window/tray titles, scheduled task, shortcuts); the MR Star strip protocol and `control-settings.json` are unchanged.
+- **Reconnect watchdog** — Bleak's disconnect callback now flags dropped links immediately, so the app reconnects right away if the strip link is taken over (e.g. by a phone) or drops silently.
 - **Keyboard + mouse light sync** — AJAZZ AK820 Pro (2.4 GHz / wired) and Pusat Ghost Pro Wireless
   follow the strip color; per-device sync toggles and status on the Lights card; lights off on full
   exit (`peripheral_lights.py`, `hidapi`).
@@ -115,22 +115,20 @@ State is stored in `control-settings.json` and the log in `control.log` (next to
 - **BLE diagnostics** — set `MRSTAR_BLE_TRACE=1` to log every frame written to the strip with a
   timestamp in `ble-writes.log` (off by default).
 
-![Settings dialog](screenshot-settings.png)
-
 ## Install (Windows)
 
-Download **`MRStarSetup-1.1.0.exe`** from the [Releases](../../releases/latest) page (~30 MB).
+Download **`GlowDeckSetup-1.1.0.exe`** from the [Releases](../../releases/latest) page (~30 MB).
 
 - The first wizard page asks for the language (Türkçe / English); the whole wizard follows it.
 - No admin rights needed (`PrivilegesRequired=lowest`): installs to
-  `%LOCALAPPDATA%\Programs\MR Star Control`, with a Start-menu entry and a desktop shortcut
+  `%LOCALAPPDATA%\Programs\GlowDeck`, with a Start-menu entry and a desktop shortcut
   (checked by default).
 - The chosen language is written to `language.txt` in the install folder.
-- Before installing/updating, a running `MRStarControl.exe` receives `--cikis` (lights are turned
+- Before installing/updating, a running `GlowDeck.exe` receives `--cikis` (lights are turned
   off safely), with `taskkill /F` as fallback; uninstall does the same. `settings.json` is only
   copied if missing (your settings survive updates).
 - Silent install example:
-  `MRStarSetup-1.1.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\MRStar"`
+  `GlowDeckSetup-1.1.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\GlowDeck"`
 
 ### Run from source
 
@@ -148,15 +146,15 @@ Language selection: `--dil tr|en` (or `--lang`) > `language.txt` > Windows UI la
 ## Ambience app (`ambience.py`)
 
 The ambience process can also run on its own (the control app starts it with
-`MRStarControl.exe --ambiyans --mod <mode>` when packaged):
+`GlowDeck.exe --ambiyans --mod <mode>` when packaged):
 
 - **Tray menu:** Status (mode, fps, followed window), **Mode ▸** (window, game, movie, music, dune,
   average, dominant, edge — saved to `settings.json` and applied instantly), **Pause lights**,
   **Brightness cap ▸** (25/50/75/100%), **Settings…** (sliders panel: mode, fps, brightness,
   saturation, smoothing, threshold, minimum brightness, flags, music source), **Exit**.
 - **Desktop helpers:** `start.bat` (hidden, tray icon), `game.bat` (`--mod oyun`),
-  `stop.bat`, `autostart.bat` (creates the `MrStarAmbiyans` scheduled task, starts 20 s after logon
-  with `otomatik_baslat_mod`), `autostart-remove.bat`, `MRStarControl.bat`.
+  `stop.bat`, `autostart.bat` (creates the `GlowDeckAmbiyans` scheduled task, starts 20 s after logon
+  with `otomatik_baslat_mod`), `autostart-remove.bat`, `GlowDeck.bat`.
 - **Lock / shutdown / sleep:** on screen lock the strip is turned off and restored when unlocked
   (`settings.json` → `kilitte_kapat: true`); on shutdown/logoff and before sleep the strip is
   turned off, and on resume the connection and last color are refreshed.
@@ -211,25 +209,25 @@ Profile note: `oyun`, `film`, `muzik` and `dune` override `doygunluk` / `yumusat
 
 ## Command line
 
-- Control app: `MRStarControl.exe` (desktop shortcut / `MRStarControl.bat`) or, for development,
+- Control app: `GlowDeck.exe` (desktop shortcut / `GlowDeck.bat`) or, for development,
   `.venv\Scripts\python.exe control.py`
-- Close the control app completely (lights off): `MRStarControl.exe --cikis`
+- Close the control app completely (lights off): `GlowDeck.exe --cikis`
   (closing the window with X only minimizes to tray)
-- Language: `MRStarControl.exe --dil en` (or `--lang tr`); persistent choice in `language.txt`
+- Language: `GlowDeck.exe --dil en` (or `--lang tr`); persistent choice in `language.txt`
 - Build the exe:
 
   ```powershell
   .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --windowed `
-    --name MRStarControl --icon mrstar.ico `
+    --name GlowDeck --icon glowdeck.ico `
     --hidden-import pystray._win32 --hidden-import PIL.ImageTk --hidden-import PIL._imagingtk `
     --hidden-import hid `
     control.py
   ```
 
-  Copy `dist\MRStarControl.exe` to the project root.
+  Copy `dist\GlowDeck.exe` to the project root.
 - Build the installer:
-  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\MRStarSetup.iss` → `release\MRStarSetup-1.1.0.exe`
-  (build/copy the exe first; script: `installer\MRStarSetup.iss`, languages: `installer\lang_tr.txt`,
+  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\GlowDeckSetup.iss` → `release\GlowDeckSetup-1.1.0.exe`
+  (build/copy the exe first; script: `installer\GlowDeckSetup.iss`, languages: `installer\lang_tr.txt`,
   `installer\lang_en.txt`)
 - Ambience standalone: `.venv\Scripts\python.exe ambience.py --mod oyun`
   (test: `--sure 10 --istatistik --tepsi-yok`)
@@ -238,7 +236,7 @@ Profile note: `oyun`, `film`, `muzik` and `dune` override `doygunluk` / `yumusat
 
 ## Files
 
-- `control.py` — **MR Star Control** main app (color, brightness, effects, themes, scenes, schedule,
+- `control.py` — **GlowDeck** main app (color, brightness, effects, themes, scenes, schedule,
   hotkeys, screen tracking, ambience management, case lights, TR/EN)
 - `hotkeys.py` — Windows global hotkeys (`RegisterHotKey` thread)
 - `updater.py` — GitHub Releases version check
@@ -255,9 +253,9 @@ Profile note: `oyun`, `film`, `muzik` and `dune` override `doygunluk` / `yumusat
 - `mrstar.py` / `mrstar_cli.py` / `scan.py` — BLE protocol, CLI and device scan helper
 - `settings.json` — ambience defaults; `control-settings.json` / `control.log` — app state & log
   (created at runtime, git-ignored)
-- `installer/` — Inno Setup script (`MRStarSetup.iss`) and language files
+- `installer/` — Inno Setup script (`GlowDeckSetup.iss`) and language files
 - `start.bat`, `game.bat`, `stop.bat`, `stop.vbs`, `start-hidden.vbs`, `autostart*.bat/.ps1`,
-  `MRStarControl.bat` — launchers and autostart helpers
+  `GlowDeck.bat` — launchers and autostart helpers
 - `.github/FUNDING.yml`, `LICENSE` (MIT), `CONTRIBUTING.md`
 
 ## How it was built (AI disclosure)
@@ -281,7 +279,7 @@ If this project is useful to you, you can support its development:
 
 ### Supporters
 
-Thank you to everyone supporting MR Star Control! 💜
+Thank you to everyone supporting GlowDeck! 💜
 
 _No sponsors yet — [be the first](https://github.com/sponsors/omegaxls)._
 
