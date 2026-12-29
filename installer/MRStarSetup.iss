@@ -1,7 +1,7 @@
-﻿; MR Star Kontrol — Inno Setup 7 kurulum betiği (Türkçe / English)
+; MR Star Kontrol — Inno Setup 7 kurulum betiği (Türkçe / English)
 ; Derleme: ISCC.exe installer\MRStarSetup.iss
 
-#define UygulamaSurum "1.0.0"
+#define UygulamaSurum "1.1.0"
 #define UygulamaExe "MRStarControl.exe"
 
 [Setup]
@@ -28,7 +28,7 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ShowLanguageDialog=yes
 UsePreviousLanguage=no
 LanguageDetectionMethod=uilanguage
-VersionInfoVersion=1.0.0.0
+VersionInfoVersion=1.1.0.0
 VersionInfoProductName=MR Star Control
 VersionInfoDescription=MR Star Control Setup
 
