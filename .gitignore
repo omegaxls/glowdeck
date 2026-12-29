@@ -17,6 +17,8 @@ control.log
 ambience.log
 ambience.pid
 language.txt
+peripheral-backup.json
+ble-writes.log
 
 # Built exe (available in Releases)
 MRStarControl.exe
