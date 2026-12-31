@@ -3,14 +3,14 @@
 [![Sponsor](https://img.shields.io/badge/Sponsor-%E2%9D%A4-ff69b4?logo=github)](https://github.com/sponsors/omegaxls)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](LICENSE)
 
-**English** · [Türkçe](README.tr.md)
+**English** · [Turkish](README.tr.md)
 
 **GlowDeck** is a standalone Windows app that controls a **BLE LED strip**
 (advertised as `GATT--DEMO`, e.g. `E4:98:BB:CC:FE:28`) together with your **OpenRGB case lights**
 (tested with ASRock Monster Semruk Z790, 256 LEDs) and syncs the lights of a supported **keyboard**
 (AJAZZ AK820 Pro, 2.4 GHz dongle or wired) and **mouse** (Pusat Ghost Pro Wireless). One dark,
 rounded window — no Python install, no console window, lives in the system tray. Fully bilingual:
-switch between **Türkçe / English** at runtime from the header.
+switch between **Turkish / English** at runtime from the header.
 
 > The strip is single-zone analog RGB, so all LEDs show the same color. Per-LED ambience needs an
 > addressable strip (WS2812B + ESP32/WLED).
@@ -30,8 +30,8 @@ switch between **Türkçe / English** at runtime from the header.
   Close Monster Control Center (`MONSTERRGBLED`) and Monster Tuning (`MonsterTuning.exe`, which
   keeps the ASRock LED controller busy through `AsrSvc.exe`) while using OpenRGB, otherwise the
   device is not found. If OpenRGB reports 0 devices the app asks the server to rescan, restarts its
-  own OpenRGB server (20 s cooldown) and shows **Kasa · Kontrolcü yok (MonsterTuning?)** /
-  **Case · no controller (MonsterTuning?)** with a hint in `control.log`; after closing
+  own OpenRGB server (20 s cooldown) and shows **Case · no controller (MonsterTuning?)**
+  with a hint in `control.log`; after closing
   MonsterTuning, restart OpenRGB (or the app) so it finds the device again. OpenRGB is searched in
   common locations, via `OPENRGB_EXE`, `PATH`, or `settings.json` → `"openrgb_exe"` (the settings
   path is resolved next to the exe even in the packaged build).
@@ -40,8 +40,8 @@ switch between **Türkçe / English** at runtime from the header.
   Wireless** (CompX `3554:F512`) with the live strip color — solid color mode, same RGB, original
   brightness/speed, no flash writes (the mouse LED frame is throttled to one update per 3 s and only
   when the color changes by more than 12 RGB; the mouse's original LED bytes are saved to
-  `peripheral-backup.json`). The Lights card shows **Klavye + Fare · Bağlı** and has **Klavye:
-  Açık/Kapalı** and **Fare: Açık/Kapalı** sync toggles; a full exit turns keyboard and mouse lights
+  `peripheral-backup.json`). The Lights card shows **Keyboard + Mouse · Connected** and has
+  **Keyboard: On/Off** and **Mouse: On/Off** sync toggles; a full exit turns keyboard and mouse lights
   off as well. Requires `hidapi` (bundled in the installer/exe). Keyboard/mouse vendor software
   (`DeviceDriver.exe`, `Mouse Drive Beta.exe`) can briefly compete for the HID device — one retry is
   enough; a sleeping wireless mouse is detected silently and picked up again when it wakes.
@@ -58,8 +58,8 @@ switch between **Türkçe / English** at runtime from the header.
     palette so no pink/purple/blue interpolation appears between stops)
   - **Matrix** — dark green → neon green → dark green (24 s loop)
   - **Synthwave** — pink → purple → blue → cyan → violet → magenta → pink (44 s loop)
-  - **Ember (Kor)** — dark ember → flame orange → warm yellow → fading embers (26 s loop)
-  - **Ocean (Okyanus)** — deep blue → turquoise → light water blue → deep blue (46 s loop)
+  - **Ember** — dark ember → flame orange → warm yellow → fading embers (26 s loop)
+  - **Ocean** — deep blue → turquoise → light water blue → deep blue (46 s loop)
   - **Aurora** — emerald → turquoise → ice blue → purple → lilac → sea green (50 s loop)
   - Theme speed 0.5×–2.0×; stop with "Back to solid color".
 - **Auto color from screen:** finds the dominant vivid color of the **foreground window**
@@ -88,7 +88,7 @@ switch between **Türkçe / English** at runtime from the header.
   newer version exists, a link appears in the footer and opens the release page. Tray menu →
   *Check for updates* runs the check on demand.
 - **TR / EN:** every label, theme name, effect name, mode, tray menu, dialog and log message is
-  bilingual (`languages.py`, `T("Türkçe", "English")`). The installer asks for the language first.
+  bilingual (`languages.py`, `T(tr, en)`). The installer asks for the language first.
 - **Live preview:** top-right badge shows the real color being written (HEX) or the ambience mode.
 - **Tray + background:** closing the window (X) minimizes to the tray and keeps controlling the
   lights (screen tracking, themes, ambience — no freezing at the last color). Click the tray icon or
@@ -115,8 +115,7 @@ State is stored in `control-settings.json` and the log in `control.log` (next to
 - **Reliability** — stale BLE clients are cleaned up on write timeout; logs rotate at 1 MB
   (`control.log.1`, `ambience.log.1`, `ble-writes.log.1`); ambience `--ayar` reset keeps
   `openrgb_exe` and `mac`; tray settings are bilingual.
-- **Uninstall cleanup** — the `GlowDeckAmbiyans` scheduled task (and the previous-name task) is
-  removed on uninstall.
+- **Uninstall cleanup** — the `GlowDeckAmbiyans` scheduled task is removed on uninstall.
 - **Version info and signing preparation** — `GlowDeck.exe` now carries ProductName /
   FileVersion / CompanyName; the installer is `GlowDeckSetup-1.2.0.exe`; a SignPath Foundation
   policy (`CODE_SIGNING.md`) and GitHub Actions workflow (`.github/workflows/release.yml`) are
@@ -154,7 +153,7 @@ certificate by [SignPath Foundation](https://signpath.org) — details in
 
 Download **`GlowDeckSetup-1.2.0.exe`** from the [Releases](../../releases/latest) page (~30 MB).
 
-- The first wizard page asks for the language (Türkçe / English); the whole wizard follows it.
+- The first wizard page asks for the language (Turkish / English); the whole wizard follows it.
 - No admin rights needed (`PrivilegesRequired=lowest`): installs to
   `%LOCALAPPDATA%\Programs\GlowDeck`, with a Start-menu entry and a desktop shortcut
   (checked by default).
@@ -281,8 +280,8 @@ breathes); the `brightness` cap always applies.
   `CODE_SIGNING.md` for SignPath setup.
 - Ambience standalone: `.venv\Scripts\python.exe ambience.py --mod game`
   (test: `--sure 10 --istatistik --tepsi-yok`)
-- Single-color / protocol test: `.venv\Scripts\python.exe strip_cli.py kirmizi`
-  (also `mavi`, `yesil`, `beyaz`, `off`, `on`, `color 255 40 0`, `brightness 100`, `mode water`, `speed 60`)
+- Single-color / protocol test: `.venv\Scripts\python.exe strip_cli.py red`
+  (also `green`, `blue`, `yellow`, `orange`, `purple`, `pink`, `white`, `off`, `on`, `color 255 40 0`, `brightness 100`, `mode water`, `speed 60`)
 
 ## Files
 
@@ -290,10 +289,10 @@ breathes); the `brightness` cap always applies.
   hotkeys, screen tracking, ambience management, case lights, TR/EN)
 - `hotkeys.py` — Windows global hotkeys (`RegisterHotKey` thread)
 - `updater.py` — GitHub Releases version check
-- `case_lights.py` — OpenRGB SDK client (TCP 6742) + `KasaIsik` background driver (rescan/restart
+- `case_lights.py` — OpenRGB SDK client (TCP 6742) + background case-light driver (rescan/restart
   on 0 devices, MonsterTuning hint)
 - `peripheral_lights.py` — keyboard (AJAZZ AK820 Pro 2.4 GHz / wired) and mouse (Pusat Ghost Pro,
-  CompX) HID light drivers + `CevreIsik` manager; `peripheral-backup.json` stores the mouse's
+  CompX) HID light drivers + peripheral light manager; `peripheral-backup.json` stores the mouse's
   original LED bytes (created at runtime, git-ignored)
 - `languages.py` — TR/EN infrastructure (`T()`, `language.txt`, `--dil/--lang`)
 - `themes.py` — PC-rendered seamless-loop themes (Dune, Matrix, Synthwave, Ember, Ocean, Aurora)
