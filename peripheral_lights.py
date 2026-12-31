@@ -36,6 +36,11 @@ import time
 from pathlib import Path
 
 try:
+    import case_lights as _openrgb
+except Exception:
+    _openrgb = None
+
+try:
     from languages import T
 except Exception:  # tek başına kullanımda dil desteği zorunlu değil
     def T(tr, en=None):
@@ -688,29 +693,94 @@ class FareIsik(threading.Thread):
 # --- birleşik yönetici --------------------------------------------------------
 
 class CevreIsik:
-    """Klavye + fare sürücülerini tek arayüzle toplar (KasaIsik benzeri API)."""
+    """Klavye + fare sürücülerini tek arayüzle toplar (KasaIsik benzeri API).
+
+    Yerel HID sürücüleri (AJAZZ AK820 Pro, Pusat Ghost Pro) her zaman çalışır.
+    Ek olarak OpenRGB'nin tanıdığı popüler klavye/fareler de şeridin rengini takip
+    eder: ad ipucuyla otomatik (ör. "Corsair K70", "Razer DeathAdder") ya da
+    openrgb_keyboard_device / openrgb_mouse_device ile elle seçilir.
+    """
 
     def __init__(self, log_cb=None, baslangic: dict | None = None, yedek_yolu: Path | None = None):
         b = baslangic or {}
         self.klavye = KlavyeIsik(log_cb=log_cb, baslangic=b)
         self.fare = FareIsik(log_cb=log_cb, baslangic=b, yedek_yolu=yedek_yolu)
+        self.klavye_or = None
+        self.fare_or = None
+        if _openrgb is not None:
+            secimler = {
+                "case": str(b.get("openrgb_case_device") or "").strip(),
+                "keyboard": str(b.get("openrgb_keyboard_device") or "").strip(),
+                "mouse": str(b.get("openrgb_mouse_device") or "").strip(),
+            }
+            # OpenRGB yoksa ve elle seçim de yoksa boşuna thread açma
+            try:
+                var = any(secimler.values()) or _openrgb.port_acik() or _openrgb.openrgb_yolu() is not None
+            except Exception:
+                var = any(secimler.values())
+            if var:
+                ortak_renk = b.get("renk") or (255, 190, 110)
+                self.klavye_or = _openrgb.OpenRgbIsik(
+                    log_cb=log_cb,
+                    baslangic={"senkron": bool(b.get("klavye_senkron", True)),
+                               "renk": b.get("renk") or b.get("klavye_renk") or ortak_renk},
+                    rol="keyboard", secim=secimler["keyboard"], secimler=secimler)
+                self.fare_or = _openrgb.OpenRgbIsik(
+                    log_cb=log_cb,
+                    baslangic={"senkron": bool(b.get("fare_senkron", True)),
+                               "renk": b.get("renk") or b.get("fare_renk") or ortak_renk},
+                    rol="mouse", secim=secimler["mouse"], secimler=secimler)
 
     def start(self) -> None:
         self.klavye.start()
         self.fare.start()
+        if self.klavye_or is not None:
+            self.klavye_or.start()
+            self.fare_or.start()
 
     def renk_gonder(self, rgb) -> None:
         self.klavye.renk_gonder(rgb)
+        if self.klavye_or is not None:
+            self.klavye_or.renk_gonder(rgb)
         self.fare.renk_gonder(rgb)
+        if self.fare_or is not None:
+            self.fare_or.renk_gonder(rgb)
+
+    def klavye_renk_gonder(self, rgb) -> None:
+        self.klavye.renk_gonder(rgb)
+        if self.klavye_or is not None:
+            self.klavye_or.renk_gonder(rgb)
+
+    def fare_renk_gonder(self, rgb) -> None:
+        self.fare.renk_gonder(rgb)
+        if self.fare_or is not None:
+            self.fare_or.renk_gonder(rgb)
 
     def senkron_ayarla(self, klavye: bool | None = None, fare: bool | None = None) -> None:
         if klavye is not None:
             self.klavye.senkron_ayarla(klavye)
+            if self.klavye_or is not None:
+                self.klavye_or.senkron_ayarla(klavye)
         if fare is not None:
             self.fare.senkron_ayarla(fare)
+            if self.fare_or is not None:
+                self.fare_or.senkron_ayarla(fare)
+
+    @staticmethod
+    def _birlestir(yerel: dict, openrgb: dict | None) -> dict:
+        if yerel.get("bagli"):
+            return yerel
+        if openrgb is not None and openrgb.get("bagli"):
+            d = dict(openrgb)
+            d["kaynak"] = "openrgb"
+            return d
+        return yerel
 
     def durum(self) -> dict:
-        return {"klavye": self.klavye.durum(), "fare": self.fare.durum()}
+        ko = self.klavye_or.durum() if self.klavye_or is not None else None
+        fo = self.fare_or.durum() if self.fare_or is not None else None
+        return {"klavye": self._birlestir(self.klavye.durum(), ko),
+                "fare": self._birlestir(self.fare.durum(), fo)}
 
     def ayarlar(self) -> dict:
         k = self.klavye.ayarlar()
@@ -719,5 +789,10 @@ class CevreIsik:
                 "fare_senkron": f["fare_senkron"], "fare_renk": f["fare_renk"]}
 
     def durdur(self, kapat: bool = False, bekle: float = 2.5) -> None:
-        self.klavye.durdur(kapat=kapat, bekle=bekle)
-        self.fare.durdur(kapat=kapat, bekle=bekle)
+        for t in (self.klavye_or, self.fare_or, self.klavye, self.fare):
+            if t is None:
+                continue
+            try:
+                t.durdur(kapat=kapat, bekle=bekle)
+            except Exception:
+                pass

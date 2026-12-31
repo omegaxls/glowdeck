@@ -446,6 +446,10 @@ KONTROL_VARSAYILAN = {
     "yon_ileri": True,
     "ekran_kaynak": "pencere",
     "ambiyans_mod": "dune",
+    # OpenRGB cihaz seçimleri: "" = otomatik, "*" (kasa) = tüm cihazlar, ya da cihaz adı parçası
+    "openrgb_case_device": "",
+    "openrgb_keyboard_device": "",
+    "openrgb_mouse_device": "",
 }
 
 # Zamanlama / gece modu varsayılanları (control-settings.json içinde saklanır)
@@ -2121,19 +2125,11 @@ class KontrolUygulamasi:
         self._kur_arayuz()
         self._ekrana_sigdir()
 
-        # kasa ışıkları sürücüsü: şeridin canlı rengini OpenRGB üzerinden kasa LED'lerine yazar
-        self.kasa = kasa_mod.KasaIsik(log_cb=self._log_yaz,
-                                      baslangic={"kasa_senkron": self.kasa_senkron,
-                                                 "kasa_acik": self.kasa_acik,
-                                                 "kasa_renk": tuple(self._rgb)})
-        self.kasa.start()
-
-        # çevre birimleri sürücüsü: klavye (AJAZZ AK820 Pro) + fare (Pusat Ghost Pro)
-        self.cevre = cevre_mod.CevreIsik(log_cb=self._log_yaz,
-                                         baslangic={"klavye_senkron": self.klavye_senkron,
-                                                    "fare_senkron": self.fare_senkron,
-                                                    "renk": tuple(self._rgb)})
-        self.cevre.start()
+        # kasa (OpenRGB) + çevre birimleri (yerel HID + OpenRGB) sürücüleri
+        self.kasa = None
+        self.cevre = None
+        self.ble = None
+        self._isik_suruculerini_baslat()
 
         self.ble = BleKontrol(self._mac_oku(), self._ble_baslangic(), log_cb=self._log_yaz,
                               kasa=self.kasa, cevre=self.cevre)
@@ -2244,6 +2240,56 @@ class KontrolUygulamasi:
         except Exception as e:
             self._log_yaz(T(f"Ayar kaydedilemedi: {_kisa(e, 50)}",
                             f"Could not save settings: {_kisa(e, 50)}"))
+
+    # --- ışık sürücüleri (OpenRGB kasa + yerel HID / OpenRGB çevre birimleri) ---
+
+    def _openrgb_secimleri(self) -> dict:
+        return {
+            "case": str(self.ayar.get("openrgb_case_device") or "").strip(),
+            "keyboard": str(self.ayar.get("openrgb_keyboard_device") or "").strip(),
+            "mouse": str(self.ayar.get("openrgb_mouse_device") or "").strip(),
+        }
+
+    def _isik_suruculerini_baslat(self) -> None:
+        sec = self._openrgb_secimleri()
+        ortak = {
+            "kasa_senkron": bool(self.kasa_senkron), "kasa_acik": bool(self.kasa_acik),
+            "kasa_renk": tuple(self._rgb),
+            "klavye_senkron": bool(self.klavye_senkron),
+            "fare_senkron": bool(self.fare_senkron),
+            "renk": tuple(self._rgb),
+            "openrgb_case_device": sec["case"],
+            "openrgb_keyboard_device": sec["keyboard"],
+            "openrgb_mouse_device": sec["mouse"],
+            "openrgb_secimler": sec,
+        }
+        # kasa (OpenRGB: otomatik Monster/ASRock ya da seçilen cihaz(lar))
+        self.kasa = kasa_mod.KasaIsik(log_cb=self._log_yaz, baslangic=ortak)
+        self.kasa.start()
+        # çevre birimleri: yerel HID (AJAZZ/Pusat) + OpenRGB klavye/fare
+        self.cevre = cevre_mod.CevreIsik(log_cb=self._log_yaz, baslangic=ortak)
+        self.cevre.start()
+        if getattr(self, "ble", None) is not None:
+            self.ble.kasa = self.kasa
+            self.ble.cevre = self.cevre
+
+    def _isik_suruculerini_yeniden_baslat(self) -> None:
+        eski_cevre = getattr(self, "cevre", None)
+        eski_kasa = getattr(self, "kasa", None)
+        for eski in (eski_cevre, eski_kasa):
+            if eski is None:
+                continue
+            try:
+                eski.durdur(kapat=False, bekle=1.2)
+            except Exception:
+                pass
+        self._son_kasa_metin = None
+        self._son_kasa_nokta = None
+        self._son_cevre_metin = None
+        self._son_cevre_nokta = None
+        self._isik_suruculerini_baslat()
+        self._log_yaz(T("Işık sürücüleri yeni cihaz seçimiyle yeniden başlatıldı",
+                        "Light drivers restarted with the new device selection"))
 
     def _log_yaz(self, mesaj: str) -> None:
         try:
@@ -2603,8 +2649,8 @@ class KontrolUygulamasi:
                                   font=f_g(9, True), yukseklik=30, px=12)
         self.btn_kasa_guc.pack(side="right")
         _ipucu_ekle(self.btn_kasa_guc,
-                    T("Kasa ışıklarını açar / kapatır (OpenRGB · Monster Semruk Z790)",
-                      "Turns the case lights on / off (OpenRGB · Monster Semruk Z790)"))
+                    T("Kasa ışıklarını açar / kapatır (OpenRGB · cihaz Ayarlar → Cihazlar'dan seçilir)",
+                      "Turns the case lights on / off (OpenRGB · device chosen in Settings → Devices)"))
         self.btn_kasa_takip = Dugme(kasa_satir, metin=T("Takip: Açık", "Sync: On"),
                                     komut=self._kasa_takip_degistir, bg=CARD,
                                     renk=ACCENT_DIM, hover=ACCENT_DIM_HOVER,
@@ -2624,12 +2670,14 @@ class KontrolUygulamasi:
                              metin=T("Klavye + Fare · Aranıyor…", "Keyboard + Mouse · Searching…"))
         self.cevre_pil.pack(side="left")
         _ipucu_ekle(self.cevre_pil,
-                    T("Klavye (AJAZZ AK820 Pro) ve fare (Pusat Ghost Pro) ışıkları; "
-                      "klavye 2.4G alıcı ya da USB kabloyla, fare USB alıcısıyla bağlanır.\n"
-                      "Fare ayarı kalıcı belleğe yazıldığı için rengi birkaç saniyede bir güncellenir.",
-                      "Keyboard (AJAZZ AK820 Pro) and mouse (Pusat Ghost Pro) lights; the keyboard "
-                      "connects via its 2.4G dongle or USB cable, the mouse via its USB receiver.\n"
-                      "Mouse settings live in persistent memory, so its color updates every few seconds."))
+                    T("Klavye ve fare ışıkları: AJAZZ AK820 Pro (2.4G/kablo) ve Pusat Ghost Pro (USB) "
+                      "yerel HID ile; OpenRGB'nin tanıdığı popüler klavye/fareler (Corsair, Razer, "
+                      "Logitech, SteelSeries, HyperX, ASUS ROG, MSI, Gigabyte...) OpenRGB ile otomatik "
+                      "ya da Ayarlar → Cihazlar'dan seçilerek bağlanır.",
+                      "Keyboard and mouse lights: AJAZZ AK820 Pro (2.4G/cable) and Pusat Ghost Pro (USB) "
+                      "via native HID; popular keyboards/mice supported by OpenRGB (Corsair, Razer, "
+                      "Logitech, SteelSeries, HyperX, ASUS ROG, MSI, Gigabyte...) connect via OpenRGB "
+                      "automatically or when picked in Settings → Devices."))
         self.btn_fare_takip = Dugme(cevre_satir, metin=T("Fare: Açık", "Mouse: On"),
                                     komut=self._fare_takip_degistir, bg=CARD,
                                     renk=ACCENT_DIM, hover=ACCENT_DIM_HOVER,
@@ -3184,7 +3232,7 @@ class KontrolUygulamasi:
             self.cevre.senkron_ayarla(klavye=self.klavye_senkron)
             if self.klavye_senkron and hasattr(self, "ble"):
                 p = self.ble.paylasim_kopya()
-                self.cevre.klavye.renk_gonder(p.get("son_rgb", (0, 0, 0)))
+                self.cevre.klavye_renk_gonder(p.get("son_rgb", (0, 0, 0)))
         except Exception:
             pass
         self._cevre_butonlari_guncelle()
@@ -3199,7 +3247,7 @@ class KontrolUygulamasi:
             self.cevre.senkron_ayarla(fare=self.fare_senkron)
             if self.fare_senkron and hasattr(self, "ble"):
                 p = self.ble.paylasim_kopya()
-                self.cevre.fare.renk_gonder(p.get("son_rgb", (0, 0, 0)))
+                self.cevre.fare_renk_gonder(p.get("son_rgb", (0, 0, 0)))
         except Exception:
             pass
         self._cevre_butonlari_guncelle()
@@ -4260,6 +4308,98 @@ class KontrolUygulamasi:
         e_pl.pack(side="left", padx=(S(8), S(6)))
         tk.Label(satir2, text=T("saniye", "seconds"), bg=CARD, fg=DIM, font=f_g(8)).pack(side="left")
 
+        # --- Cihazlar (OpenRGB: kasa / klavye / fare)
+        dis_cihaz, ic_cihaz = self._kart(
+            govde, T("Cihazlar", "Devices"),
+            T("OpenRGB cihazları · boş = otomatik", "OpenRGB devices · empty = automatic"))
+        dis_cihaz.pack(fill="x", pady=(0, S(10)))
+        otomatik = T("Otomatik", "Automatic")
+        tumu = T("Tüm cihazlar (*)", "All devices (*)")
+        cihaz_durum = tk.Label(ic_cihaz, text=T("OpenRGB taranıyor…", "Scanning OpenRGB…"),
+                               bg=CARD, fg=MUTED, font=f_g(8), anchor="w", justify="left",
+                               wraplength=S(430))
+        cihaz_durum.pack(fill="x")
+        cihaz_combo = {}
+        cihaz_var = {}
+        cihaz_etiket = {
+            "openrgb_case_device": T("Kasa", "Case"),
+            "openrgb_keyboard_device": T("Klavye", "Keyboard"),
+            "openrgb_mouse_device": T("Fare", "Mouse"),
+        }
+        for anahtar in ("openrgb_case_device", "openrgb_keyboard_device", "openrgb_mouse_device"):
+            satir_c = tk.Frame(ic_cihaz, bg=CARD)
+            satir_c.pack(fill="x", pady=(S(5), 0))
+            tk.Label(satir_c, text=cihaz_etiket[anahtar], bg=CARD, fg=FG,
+                     font=f_g(9), width=8, anchor="w").pack(side="left")
+            var = tk.StringVar(value=otomatik)
+            cmb = ttk.Combobox(satir_c, state="readonly", style="GlowDeck.TCombobox",
+                               textvariable=var, values=[otomatik], height=18, font=f_g(9))
+            cmb.pack(side="left", fill="x", expand=True, padx=(S(6), 0))
+            cihaz_combo[anahtar] = cmb
+            cihaz_var[anahtar] = var
+        for anahtar, cmb in cihaz_combo.items():
+            deger = str(self.ayar.get(anahtar) or "").strip()
+            g = otomatik if not deger else (tumu if deger == "*" else deger)
+            cihaz_var[anahtar].set(g)
+            if g not in (otomatik, tumu):
+                cmb.configure(values=[otomatik, g])
+        tarama = {"bitti": False, "liste": [], "hata": ""}
+
+        def _cihazlari_tara():
+            try:
+                tarama["liste"] = kasa_mod.openrgb_cihazlari_listele(zaman_asimi=6.0)
+            except Exception as e:
+                tarama["hata"] = str(e)
+            tarama["bitti"] = True
+
+        threading.Thread(target=_cihazlari_tara, name="glowdeck-cihaz-tara",
+                         daemon=True).start()
+
+        def _cihazlari_doldur():
+            if not win.winfo_exists():
+                return
+            if not tarama["bitti"]:
+                win.after(200, _cihazlari_doldur)
+                return
+            liste = tarama["liste"]
+            if tarama["hata"]:
+                cihaz_durum.config(
+                    text=T(f"OpenRGB taranamadı ({_kisa(tarama['hata'], 40)}) — "
+                           "yerel HID sürücüleri yine çalışır.",
+                           f"OpenRGB scan failed ({_kisa(tarama['hata'], 40)}) — "
+                           "native HID drivers still work."),
+                    fg=WARN)
+                return
+            if not liste:
+                cihaz_durum.config(
+                    text=T("OpenRGB'de cihaz bulunamadı.", "No devices found in OpenRGB."),
+                    fg=WARN)
+                return
+            roller = kasa_mod.rolleri_sec(liste, {})
+            rol_tr = {"case": "kasa", "keyboard": "klavye", "mouse": "fare"}
+            rol_en = {"case": "case", "keyboard": "keyboard", "mouse": "mouse"}
+            parcalar, adlar = [], []
+            for d in liste:
+                ad = str(d.get("name") or f"#{d.get('id')}")
+                adlar.append(ad)
+                rol = next((r for r, v in roller.items()
+                            if any(x.get("id") == d.get("id") for x in v)), "case")
+                et = rol_tr[rol] if diller.dil_secili() == "tr" else rol_en[rol]
+                parcalar.append(f"{ad} ({et}, {len(d.get('leds', []))} LED)")
+            cihaz_durum.config(
+                text=T(f"OpenRGB: {len(liste)} cihaz · ", f"OpenRGB: {len(liste)} device(s) · ")
+                     + "; ".join(parcalar), fg=MUTED)
+            for anahtar, cmb in cihaz_combo.items():
+                secenekler = [otomatik] + adlar
+                if anahtar == "openrgb_case_device":
+                    secenekler.append(tumu)
+                g = cihaz_var[anahtar].get()
+                if g not in secenekler and g not in (otomatik, tumu):
+                    secenekler.append(g)
+                cmb.configure(values=secenekler)
+
+        win.after(200, _cihazlari_doldur)
+
         # --- Güncelleme
         dis3, ic3 = self._kart(govde, T("Güncelleme", "Updates"),
                                f"{T('sürüm', 'version')} v{updater.SURUM}")
@@ -4312,10 +4452,22 @@ class KontrolUygulamasi:
             self.ayar["kisayol_acik"] = bool(var_kis.get())
             self.ayar["guncelleme_kontrol"] = bool(var_gunc.get())
             self.ayar["playlist_sn"] = pl
+            yeni_secim = {}
+            for anahtar, var in cihaz_var.items():
+                g = var.get()
+                yeni_secim[anahtar] = "" if g == otomatik else ("*" if g == tumu else g)
+            eski_secim = {k: str(self.ayar.get(k) or "").strip() for k in yeni_secim}
+            self.ayar.update(yeni_secim)
             try:
                 self._ayar_kaydet()
             except Exception:
                 pass
+            if yeni_secim != eski_secim:
+                try:
+                    self._isik_suruculerini_yeniden_baslat()
+                except Exception as e:
+                    self._log_yaz(T(f"Işık sürücüleri yeniden başlatılamadı: {_kisa(e, 50)}",
+                                    f"Could not restart light drivers: {_kisa(e, 50)}"))
             self._kisayollari_baslat()
             self._zaman_son_kontrol = 0.0
             self._log_yaz(T("Ayarlar kaydedildi", "Settings saved"))
@@ -4961,10 +5113,47 @@ def _tek_ornek_mutex():
         return None
 
 
+def _cihazlari_yazdir() -> None:
+    """--cihazlar: OpenRGB cihazlarını ve bilinen HID cihazlarını listeler (tanılama)."""
+    try:
+        print("GlowDeck — device scan", flush=True)
+    except Exception:
+        return
+    try:
+        cihazlar = kasa_mod.openrgb_cihazlari_listele(zaman_asimi=10.0)
+    except Exception as e:
+        print(f"OpenRGB: {e}", flush=True)
+        cihazlar = []
+    if cihazlar:
+        roller = kasa_mod.rolleri_sec(cihazlar, {})
+
+        def _rol(cid):
+            return next((r for r, v in roller.items() if any(x.get("id") == cid for x in v)), "case")
+
+        for d in cihazlar:
+            print(f"OpenRGB [{d.get('id')}] {d.get('name')} — {len(d.get('leds', []))} LED "
+                  f"— rol: {_rol(d.get('id'))}", flush=True)
+    try:
+        import peripheral_lights as cevre_mod
+        hid = cevre_mod._hid_al()
+        liste = hid.enumerate() if hid is not None else []
+        for ad, vid, pid in (("AJAZZ AK820 Pro (2.4G)", 0x0C45, 0xFDFD),
+                             ("AJAZZ AK820 Pro (kablo)", 0x0C45, 0x8009),
+                             ("AJAZZ AK820 Pro (kablo)", 0x0C45, 0x800A),
+                             ("Pusat Ghost Pro", 0x3554, 0xF512)):
+            if any(x.get("vendor_id") == vid and x.get("product_id") == pid for x in liste):
+                print(f"HID: {ad} — {vid:04X}:{pid:04X}", flush=True)
+    except Exception as e:
+        print(f"HID: {e}", flush=True)
+
+
 def main() -> None:
     global OLCEK, _DPI_OLCEK
     # dil: --dil/--lang > language.txt (kurulum) > Windows arayüz dili
     diller.baslat(ROOT, sys.argv[1:])
+    if "--cihazlar" in sys.argv[1:] or "--devices" in sys.argv[1:]:
+        _cihazlari_yazdir()
+        return
     # Çalışan kontrol penceresine "tamamen çık" sinyali (LED söndürülür)
     if "--cikis" in sys.argv[1:]:
         _olay_sinyali(CIKIS_OLAYI)

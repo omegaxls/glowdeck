@@ -37,6 +37,12 @@ arasında anında geçebilirsin.
   bilinen konumlarda, `OPENRGB_EXE` ortam değişkeninde, `PATH` üzerinde ya da `settings.json` →
   `"openrgb_exe"` anahtarında aranır (`settings.json` yolu paketli exe'de de exe'nin yanından
   çözülür).
+  **Cihaz seçimi:** Ayarlar → Cihazlar bölümü OpenRGB'deki tüm cihazları listeler ve otomatik rol
+  tahminini (kasa / klavye / fare) gösterir. Kasa için **Otomatik**, **Tüm cihazlar (\*)** (klavye/fare
+  olarak kullanılmayan her cihaz) ya da belirli bir cihaz adı seçilebilir; otomatik mod yine önce
+  Monster/ASRock/Polychrome eşleşmesini, sonra ilk Direct modlu cihazı seçer. Böylece OpenRGB'nin
+  desteklediği her anakart, RAM, ekran kartı, fan veya kasa kontrolcüsü çalışır (ASUS Aura, MSI
+  Mystic Light, Gigabyte RGB Fusion, ASRock Polychrome, Corsair, NZXT, ...).
 - **Klavye ve fare ışıkları:** **AJAZZ AK820 Pro** (2.4 GHz alıcı `0C45:FDFD`, kullanım sayfası
   `FF60`, arayüz 3; kablolu `0C45:8009/800A` yedeği) ve **Pusat Ghost Pro Wireless** (CompX
   `3554:F512`) ışıklarını şeridin canlı rengiyle eşler — sabit renk modu, aynı RGB, cihazın kendi
@@ -48,6 +54,15 @@ arasında anında geçebilirsin.
   Klavye/fare üretici yazılımları (`DeviceDriver.exe`, `Mouse Drive Beta.exe`) HID cihazı için
   kısa süre yarışabilir — bir yeniden deneme yeterlidir; uyuyan kablosuz fare sessizce beklenir ve
   uyandığında yeniden yakalanır.
+  **Diğer popüler klavye/fareler (OpenRGB):** OpenRGB'nin Direct modda desteklediği her klavye ve
+  fare — ör. Corsair (K70/K65/…), Razer (BlackWidow, Huntsman, DeathAdder, Basilisk, Viper), Logitech
+  G (G915/G815/G512, G502/G Pro…), SteelSeries (Apex, Rival, Aerox), HyperX (Alloy, Pulsefire), ASUS
+  ROG, MSI, Gigabyte, Cooler Master, Keychron, Glorious — şeridin rengiyle senkronlanır. OpenRGB adı
+  klavye/fareye benzeyen cihazlar otomatik seçilir; diğer cihazlar Ayarlar → Cihazlar bölümünden
+  atanabilir (kasa / klavye / fare; `control-settings.json` içinde `openrgb_case_device`,
+  `openrgb_keyboard_device`, `openrgb_mouse_device` olarak saklanır). Klavye/fare senkron düğmeleri
+  ve tam çıkışta söndürme onlar için de geçerlidir; yerel AJAZZ/Pusat HID sürücüleri OpenRGB ile
+  birlikte çalışmaya devam eder.
 - **Renk:** RGB sürgüler, canlı önizleme ve 15 renkli palet — Kırmızı `#FF0000`, Turuncu
   `#FF6E14`, **Amber `#FFA000`**, Sarı `#FFFF00`, Lime, Yeşil, **Turkuaz `#40E0D0`**, Cyan, Mavi,
   Çivit, Mor, Pembe, Beyaz, Sıcak beyaz, Gün ışığı (kutunun üzerine gelince rengin adı yazar).

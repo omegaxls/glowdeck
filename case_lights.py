@@ -353,10 +353,19 @@ def port_acik(host: str = OPENRGB_HOST, port: int = OPENRGB_PORT, ms: float = 0.
 _sunucu_pid: int | None = None          # bu modülün başlattığı OpenRGB sunucusu
 _son_yeniden_baslatma = 0.0
 _son_exe_yok_log = 0.0                  # "OpenRGB.exe bulunamadı" logunu 5 dk'da bir yaz
+_sunucu_kilit = threading.Lock()     # aynı anda iki sunucu başlatmayı önler
 
 
 def sunucu_hazirla(zaman_asimi: float = 18.0, log_cb=None) -> bool:
-    """OpenRGB SDK sunucusu (port 6742) kapalıysa penceresiz başlatır."""
+    """OpenRGB SDK sunucusu (port 6742) kapalıysa penceresiz başlatır (thread-safe)."""
+    with _sunucu_kilit:
+        if port_acik():
+            return True
+        return _sunucu_hazirla(zaman_asimi, log_cb)
+
+
+def _sunucu_hazirla(zaman_asimi: float = 18.0, log_cb=None) -> bool:
+    """OpenRGB SDK sunucusunu başlatır (çağıran _sunucu_kilit'i tutar)."""
     global _sunucu_pid
     if port_acik():
         return True
@@ -433,43 +442,207 @@ def _monster_ipucu() -> str:
              "If MonsterTuning / MONSTERRGBLED is running, close it: it locks the ASRock LED controller")
 
 
+# --- cihaz sınıflandırma / seçim ---------------------------------------------
+
+_KLAVYE_DESENI = re.compile(
+    r"keyboard|keychron|blackwidow|huntsman|cynosa|ornata|tartarus|"
+    r"corsair k\d|\bk(60|65|70|95|100)\b|strafe|"
+    r"apex( pro|\b)|alloy|wooting|ducky|anne pro|gmmk|akko|"
+    r"\bg(510|512|513|515|815|910|915)\b|\bg pro x tkl\b|\bpro x tkl\b|"
+    r"rog (azoth|falchion|strix|scope)|\baula\b|redragon|kumara|"
+    r"magic refiner|\bhavit\b|\brampage\b|gamepower|game booster|"
+    r"steelseries apex|razer keyboard|keycap",
+    re.IGNORECASE,
+)
+
+_FARE_DESENI = re.compile(
+    r"mouse|deathadder|basilisk|viper|naga|mamba|orochi|"
+    r"corsair (scimitar|dark core|m65|harpoon|glaive|nightsword|ironclaw|katar|sabre)|"
+    r"logitech g\d{3}|\bg pro\b|superlight|glorious model|model [od]\b|"
+    r"steelseries rival|aerox|sensei|hyperx pulsefire|pulsefire|"
+    r"\bg502\b|\bg402\b|\bg203\b|\bg305\b|\bg703\b|\bg903\b|gpx|fnatic|finalmouse|"
+    r"pwnage|keychron m\d|attack shark|ajazz",
+    re.IGNORECASE,
+)
+
+
+def _rgb_temizle(deger, varsayilan=(255, 190, 110)) -> tuple[int, int, int]:
+    try:
+        r, g, b = (int(deger[0]), int(deger[1]), int(deger[2]))
+        return (max(0, min(255, r)), max(0, min(255, g)), max(0, min(255, b)))
+    except Exception:
+        return varsayilan
+
+
+def _cihaz_metni(cihaz: dict) -> str:
+    return f"{cihaz.get('name', '')} {cihaz.get('vendor', '')} {cihaz.get('description', '')}"
+
+
+def cihaz_rol_tahmini(cihaz: dict) -> str:
+    """OpenRGB cihaz adına göre rol tahmini: keyboard / mouse / case."""
+    ad = f"{cihaz.get('name', '')} {cihaz.get('description', '')}"
+    if _KLAVYE_DESENI.search(ad):
+        return "keyboard"
+    if _FARE_DESENI.search(ad):
+        return "mouse"
+    return "case"
+
+
+def _secim_parcalari(secim) -> list[str]:
+    return [p.strip().lower() for p in re.split(r"[,;|]", str(secim or "")) if p.strip()]
+
+
+def _direct_var(cihaz: dict) -> bool:
+    return any(str(m.get("name", "")).strip().lower() == "direct"
+               for m in (cihaz.get("modes") or []))
+
+
+def rolleri_sec(cihazlar: list[dict], secimler: dict | None = None) -> dict[str, list[dict]]:
+    """OpenRGB cihazlarını rollere dağıtır (case / keyboard / mouse).
+
+    secimler: {"case": "...", "keyboard": "...", "mouse": "..."} — cihaz adında aranan
+    parçalar (virgül/noktalı virgülle ayrılır); "case" için "*" = atanmamış tüm cihazlar.
+    Boş bırakılan roller otomatik seçilir: klavye/fare ad ipuçlarından, kasa önce
+    Monster/ASRock/Polychrome eşleşmesinden, yoksa ilk Direct destekli cihazdan.
+    """
+    secimler = secimler or {}
+    sec = {r: str(secimler.get(r) or "").strip() for r in ("case", "keyboard", "mouse")}
+    sonuc: dict[str, list[dict]] = {"case": [], "keyboard": [], "mouse": []}
+    alinan: set[int] = set()
+
+    # 1) Açık seçimler (klavye/fare önce, kasa sonra)
+    for rol in ("keyboard", "mouse"):
+        if not sec[rol]:
+            continue
+        parcalar = _secim_parcalari(sec[rol])
+        for d in cihazlar:
+            if d.get("id") in alinan:
+                continue
+            metin = _cihaz_metni(d).lower()
+            if "*" in parcalar or any(p in metin for p in parcalar):
+                sonuc[rol].append(d)
+                alinan.add(d.get("id"))
+    kasa_parcalar = _secim_parcalari(sec["case"])
+    kasa_hepsi = "*" in kasa_parcalar
+    if kasa_parcalar and not kasa_hepsi:
+        for d in cihazlar:
+            if d.get("id") in alinan:
+                continue
+            metin = _cihaz_metni(d).lower()
+            if any(p in metin for p in kasa_parcalar):
+                sonuc["case"].append(d)
+                alinan.add(d.get("id"))
+
+    # 2) Otomatik klavye / fare (ad ipuçları)
+    for rol in ("keyboard", "mouse"):
+        if sec[rol]:
+            continue
+        for d in cihazlar:
+            if d.get("id") in alinan:
+                continue
+            if cihaz_rol_tahmini(d) == rol:
+                sonuc[rol].append(d)
+                alinan.add(d.get("id"))
+
+    # 3) Kasa: "*" = kalan tüm cihazlar; boşsa otomatik seçim
+    if kasa_hepsi:
+        for d in cihazlar:
+            if d.get("id") not in alinan:
+                sonuc["case"].append(d)
+                alinan.add(d.get("id"))
+    if not sec["case"] and not sonuc["case"]:
+        for d in cihazlar:
+            if d.get("id") in alinan:
+                continue
+            if _CIHAZ_DESENI.search(_cihaz_metni(d)):
+                sonuc["case"].append(d)
+                alinan.add(d.get("id"))
+                break
+        if not sonuc["case"]:
+            kalan = [d for d in cihazlar
+                     if d.get("id") not in alinan and cihaz_rol_tahmini(d) == "case"]
+            if not kalan:
+                kalan = [d for d in cihazlar if d.get("id") not in alinan]
+            if kalan:
+                kalan.sort(key=lambda d: 0 if _direct_var(d) else 1)
+                sonuc["case"].append(kalan[0])
+                alinan.add(kalan[0].get("id"))
+    return sonuc
+
+
+def openrgb_cihazlari_listele(log_cb=None, zaman_asimi: float = 18.0) -> list[dict]:
+    """OpenRGB sunucusundaki tüm cihazları döndürür (gerekirse sunucuyu başlatır)."""
+    if not port_acik():
+        if not sunucu_hazirla(zaman_asimi=zaman_asimi, log_cb=log_cb):
+            raise OpenRgbHata("OpenRGB yok")
+    ist = OpenRgbIstemci(ad="GlowDeck")
+    try:
+        ist.baglan(4.0)
+        sayi = ist.cihaz_sayisi()
+        if sayi < 1:
+            try:
+                ist.yeniden_tara()
+            except Exception:
+                pass
+            time.sleep(1.0)
+            sayi = ist.cihaz_sayisi()
+        return [ist.cihaz_verisi(i) for i in range(sayi)]
+    finally:
+        try:
+            ist.kapat()
+        except Exception:
+            pass
+
+
 # --- arka plan sürücüsü -----------------------------------------------------
 
-class KasaIsik(threading.Thread):
-    """Kasa ışıklarını OpenRGB üzerinden süren arka plan iş parçacığı.
+class OpenRgbIsik(threading.Thread):
+    """OpenRGB üzerinden bir veya birkaç cihazı şeridin rengine eşler.
 
-    Şeridin canlı rengini (BleKontrol._yayin_rgb) alır; senkron açıksa en son
-    rengi Direct modunda kasa LED'lerine yazar. Renk (0,0,0) ya da güç kapalı
-    ise cihazı Off moduna alır. İstekler birleştirilir: saniyede en fazla ~16
-    yazım yapılır, ara kareler atlanır.
+    rol: "case" (kasa), "keyboard" (klavye), "mouse" (fare).
+    secimler: {"case": "...", "keyboard": "...", "mouse": "..."} — OpenRGB cihaz adı
+    parçaları; "case" için "*" = atanmamış tüm cihazlar; boş = otomatik seçim.
     """
 
-    def __init__(self, log_cb=None, baslangic: dict | None = None):
-        super().__init__(daemon=True, name="glowdeck-kasa")
+    def __init__(self, log_cb=None, baslangic: dict | None = None, rol: str = "case",
+                 secim: str = "", secimler: dict | None = None):
+        rol = rol if rol in ("case", "keyboard", "mouse") else "case"
+        super().__init__(daemon=True, name=f"glowdeck-openrgb-{rol}")
+        self.rol = rol
         self._log = log_cb or (lambda m: None)
         self._kilit = threading.Lock()
         self._uyan = threading.Event()
         self._dur = False
         self._cikista_kapat = False
         b = baslangic or {}
-        self.senkron = bool(b.get("kasa_senkron", True))
+        self.senkron = bool(b.get("senkron", b.get(f"{rol}_senkron", True)))
         self.kasa_acik = bool(b.get("kasa_acik", True))
-        try:
-            r, g, bbb = (b.get("kasa_renk") or (255, 190, 110))[:3]
-            self._renk = (int(r), int(g), int(bbb))
-        except Exception:
-            self._renk = (255, 190, 110)
-        self._surum = 1          # her istekte artar
+        if b.get("renk") is not None:
+            ham_renk = b.get("renk")
+        else:
+            ham_renk = (b.get("kasa_renk") if rol == "case" else
+                        b.get("klavye_renk") if rol == "keyboard" else b.get("fare_renk"))
+        self._renk = _rgb_temizle(ham_renk, (255, 190, 110))
+        self._secimler = {"case": "", "keyboard": "", "mouse": ""}
+        if isinstance(secimler, dict):
+            for r in self._secimler:
+                self._secimler[r] = str(secimler.get(r) or "").strip()
+        if secim:
+            self._secimler[rol] = str(secim).strip()
+        self._surum = 1
+        self._son_log = ""
+        self._son_log_zaman = 0.0
+        gorunen_ad = {"case": "Kasa", "keyboard": "Klavye", "mouse": "Fare"}[rol]
         self._durum = {
-            "bagli": False, "hazir": False, "metin": "Kasa aranıyor…",
+            "bagli": False, "hazir": False, "metin": f"{gorunen_ad} aranıyor…",
             "cihaz": "", "led": 0, "acik": None, "renk": (0, 0, 0), "yazim": 0,
         }
 
     # --- arayüz API'si ------------------------------------------------------
 
-    def renk_gonder(self, rgb: tuple[int, int, int]) -> None:
-        """Şeridin canlı rengini bildirir; senkron açıksa kasa ışıklarına yansır."""
-        r, g, b = int(rgb[0]), int(rgb[1]), int(rgb[2])
+    def renk_gonder(self, rgb) -> None:
+        """Şeridin canlı rengini bildirir; senkron açıksa cihazlara yansır."""
+        r, g, b = _rgb_temizle(rgb, (0, 0, 0))
         with self._kilit:
             if not self.senkron:
                 return
@@ -510,8 +683,8 @@ class KasaIsik(threading.Thread):
 
     def ayarlar(self) -> dict:
         with self._kilit:
-            return {"kasa_senkron": self.senkron, "kasa_acik": self.kasa_acik,
-                    "kasa_renk": list(self._renk)}
+            return {"senkron": self.senkron, "acik": self.kasa_acik,
+                    "renk": list(self._renk)}
 
     def durdur(self, kapat: bool = False, bekle: float = 2.0) -> None:
         with self._kilit:
@@ -529,6 +702,14 @@ class KasaIsik(threading.Thread):
         with self._kilit:
             self._durum.update(kw)
 
+    def _log_throttle(self, mesaj: str, bekle: float = 120.0) -> None:
+        simdi = time.time()
+        if mesaj == self._son_log and simdi - self._son_log_zaman < bekle:
+            return
+        self._son_log = mesaj
+        self._son_log_zaman = simdi
+        self._log(mesaj)
+
     @staticmethod
     def _mod_bul(cihaz: dict, ad: str) -> dict | None:
         a = ad.lower()
@@ -540,12 +721,14 @@ class KasaIsik(threading.Thread):
                 return m
         return None
 
-    def _baglan_ve_cihaz(self) -> tuple[OpenRgbIstemci, dict] | None:
-        """OpenRGB sunucusuna bağlanır ve Monster/ASRock kontrolcüsünü seçer."""
+    def _baglan(self) -> tuple[OpenRgbIstemci, list[dict]] | None:
+        """OpenRGB'ye bağlanır, bu rol için seçilen cihazları döndürür."""
         if not port_acik():
-            self._durum_yaz(bagli=False, metin="Kasa başlatılıyor…")
-            if not sunucu_hazirla(log_cb=self._log):
-                self._durum_yaz(bagli=False, metin="OpenRGB yok")
+            if self.rol == "case":
+                self._durum_yaz(bagli=False, metin="Kasa başlatılıyor…")
+            log_cb = self._log if (self.rol == "case" or self._secimler[self.rol]) else None
+            if not sunucu_hazirla(log_cb=log_cb):
+                self._durum_yaz(bagli=False, hazir=False, metin="OpenRGB yok")
                 return None
         ist = OpenRgbIstemci(ad="GlowDeck")
         try:
@@ -559,7 +742,7 @@ class KasaIsik(threading.Thread):
                     pass
                 time.sleep(1.2)
                 sayi = ist.cihaz_sayisi()
-            if sayi < 1 and _sunucu_pid is not None:
+            if sayi < 1 and self.rol == "case" and _sunucu_pid is not None:
                 # 2) Sunucuyu biz başlattıysak (MonsterTuning açıkken başlamış olabilir)
                 #    kapatıp yeniden başlat; MonsterTuning kapatıldıysa cihazı bulur.
                 ist.kapat()
@@ -569,61 +752,82 @@ class KasaIsik(threading.Thread):
                     time.sleep(2.0)
                     sayi = ist.cihaz_sayisi()
             if sayi < 1:
-                if _sunucu_pid is not None:
-                    self._log(T(f"OpenRGB 0 cihaz buldu — {_monster_ipucu()}",
-                                f"OpenRGB found 0 devices — {_monster_ipucu()}"))
-                raise OpenRgbHata(T("kontrolcü yok (MonsterTuning / MONSTERRGBLED açıksa kapatın)",
-                                    "no controller (close MonsterTuning / MONSTERRGBLED if running)"))
-            sec = None
-            for i in range(sayi):
-                d = ist.cihaz_verisi(i)
-                if sec is None:
-                    sec = d
-                if _CIHAZ_DESENI.search(f"{d['name']} {d['vendor']} {d['description']}"):
-                    sec = d
-                    break
-            if sec is None:
-                raise OpenRgbHata("kontrolcü bulunamadı")
-            return ist, sec
+                if self.rol == "case":
+                    if _sunucu_pid is not None:
+                        self._log_throttle(T(f"OpenRGB 0 cihaz buldu — {_monster_ipucu()}",
+                                             f"OpenRGB found 0 devices — {_monster_ipucu()}"))
+                    raise OpenRgbHata(
+                        T("kontrolcü yok (MonsterTuning / MONSTERRGBLED açıksa kapatın)",
+                          "no controller (close MonsterTuning / MONSTERRGBLED if running)"))
+                ist.kapat()
+                self._durum_yaz(bagli=False, hazir=False, metin="OpenRGB'de cihaz yok")
+                return None
+            liste = [ist.cihaz_verisi(i) for i in range(sayi)]
+            roller = rolleri_sec(liste, self._secimler)
+            secili = roller.get(self.rol, [])
+            if not secili:
+                ist.kapat()
+                if self.rol == "case":
+                    self._durum_yaz(bagli=False, hazir=False, metin="Kontrolcü yok")
+                    self._log_throttle(T("Kasa ışıkları: OpenRGB'de uygun cihaz bulunamadı",
+                                         "Case lights: no matching device in OpenRGB"))
+                else:
+                    ad_tr = "Klavye" if self.rol == "keyboard" else "Fare"
+                    ad_en = "Keyboard" if self.rol == "keyboard" else "Mouse"
+                    self._durum_yaz(bagli=False, hazir=False, metin=f"{ad_tr} aranıyor…")
+                    if self._secimler[self.rol]:
+                        self._log_throttle(
+                            T(f"{ad_tr} ışıkları: OpenRGB'de '{self._secimler[self.rol]}' bulunamadı",
+                              f"{ad_en} lights: '{self._secimler[self.rol]}' not found in OpenRGB"))
+                return None
+            return ist, secili
         except Exception as e:
-            ist.kapat()
-            self._log(T(f"Kasa ışıkları bağlanamadı: {e}",
-                        f"Could not connect to case lights: {e}"))
-            metin = "Kontrolcü yok" if ("kontrolcü" in str(e) or "controller" in str(e).lower()) else "OpenRGB yok"
-            self._durum_yaz(bagli=False, metin=metin)
+            try:
+                ist.kapat()
+            except Exception:
+                pass
+            if self.rol == "case" or self._secimler[self.rol]:
+                ad_tr = {"case": "Kasa", "keyboard": "Klavye", "mouse": "Fare"}[self.rol]
+                ad_en = {"case": "Case", "keyboard": "Keyboard", "mouse": "Mouse"}[self.rol]
+                self._log_throttle(T(f"{ad_tr} ışıkları bağlanamadı: {e}",
+                                     f"Could not connect {ad_en.lower()} lights: {e}"))
+            metin = ("Kontrolcü yok"
+                     if ("kontrolcü" in str(e) or "controller" in str(e).lower())
+                     else "OpenRGB yok")
+            self._durum_yaz(bagli=False, hazir=False, metin=metin)
             return None
 
     # --- iş parçacığı gövdesi -----------------------------------------------
 
     def run(self) -> None:
         istemci: OpenRgbIstemci | None = None
-        cihaz: dict | None = None
-        direct: dict | None = None
-        off: dict | None = None
-        direct_taze = False              # Direct modu cihaza yeni yazıldı mı
-        aktif_durum: bool | None = None  # cihazda açık mı (None = bilinmiyor)
+        durumlar: list[dict] = []
         uygulanan_surum = 0
+        ad_tr = {"case": "Kasa", "keyboard": "Klavye", "mouse": "Fare"}[self.rol]
+        ad_en = {"case": "Case", "keyboard": "Keyboard", "mouse": "Mouse"}[self.rol]
         try:
             while not self._dur:
-                if istemci is None or cihaz is None:
-                    sonuc = self._baglan_ve_cihaz()
+                if istemci is None or not durumlar:
+                    sonuc = self._baglan()
                     if sonuc is None:
                         self._uyan.wait(5.0)
                         self._uyan.clear()
                         continue
-                    istemci, cihaz = sonuc
-                    direct = self._mod_bul(cihaz, "Direct")
-                    off = self._mod_bul(cihaz, "Off")
-                    aktif_durum = None
-                    direct_taze = False
+                    istemci, cihazlar = sonuc
+                    durumlar = [{
+                        "cihaz": d,
+                        "direct": self._mod_bul(d, "Direct"),
+                        "off": self._mod_bul(d, "Off"),
+                        "aktif": None,
+                        "direct_taze": False,
+                    } for d in cihazlar]
                     uygulanan_surum = 0
+                    adlar = ", ".join(str(d.get("name", "")) for d in cihazlar)
+                    led = sum(len(d.get("leds", [])) for d in cihazlar)
                     self._durum_yaz(bagli=True, hazir=True, metin="Bağlı",
-                                    cihaz=str(cihaz.get("name", "")),
-                                    led=len(cihaz.get("leds", [])))
-                    self._log(T(f"Kasa ışıkları bağlandı: {cihaz.get('name')} "
-                                f"({len(cihaz.get('leds', []))} LED)",
-                                f"Case lights connected: {cihaz.get('name')} "
-                                f"({len(cihaz.get('leds', []))} LEDs)"))
+                                    cihaz=adlar, led=led)
+                    self._log(T(f"{ad_tr} ışıkları bağlandı (OpenRGB): {adlar} ({led} LED)",
+                                f"{ad_en} lights connected (OpenRGB): {adlar} ({led} LEDs)"))
 
                 with self._kilit:
                     surum = self._surum
@@ -631,37 +835,58 @@ class KasaIsik(threading.Thread):
                     kasa_acik = self.kasa_acik
                     renk = self._renk
 
+                if self.rol != "case" and not senkron:
+                    self._uyan.wait(0.25)
+                    self._uyan.clear()
+                    continue
+
                 if surum != uygulanan_surum:
-                    hedef_acik = bool(kasa_acik) and (not senkron or bool(renk[0] or renk[1] or renk[2]))
+                    renk_acik = bool(renk[0] or renk[1] or renk[2])
+                    if self.rol == "case":
+                        hedef_acik = bool(kasa_acik) and (not senkron or renk_acik)
+                    else:
+                        hedef_acik = renk_acik
                     try:
-                        if not hedef_acik:
-                            if aktif_durum is not False and off is not None:
-                                istemci.mod_guncelle(cihaz["id"], {**off, "colors": []})
-                                time.sleep(0.05)
-                            aktif_durum = False
-                            direct_taze = False
-                            self._durum_yaz(acik=False, renk=(0, 0, 0))
-                        else:
-                            if aktif_durum is not True or not direct_taze:
-                                if direct is not None:
-                                    istemci.mod_guncelle(cihaz["id"], {**direct, "colors": []})
-                                    time.sleep(0.16)
-                                    direct_taze = True
+                        for st in durumlar:
+                            cihaz = st["cihaz"]
+                            cid = cihaz["id"]
                             n = max(1, len(cihaz.get("leds", [])))
-                            istemci.led_guncelle(cihaz["id"], [renk] * n)
-                            aktif_durum = True
-                            with self._kilit:
-                                self._durum["yazim"] = int(self._durum.get("yazim", 0)) + 1
-                            self._durum_yaz(acik=True, renk=tuple(renk))
+                            if not hedef_acik:
+                                if st["off"] is not None:
+                                    if st["aktif"] is not False:
+                                        istemci.mod_guncelle(cid, {**st["off"], "colors": []})
+                                        time.sleep(0.03)
+                                else:
+                                    # Off modu yoksa Direct modda siyah yaz
+                                    if st["aktif"] is not False:
+                                        if st["direct"] is not None:
+                                            istemci.mod_guncelle(cid, {**st["direct"], "colors": []})
+                                            time.sleep(0.05)
+                                        istemci.led_guncelle(cid, [(0, 0, 0)] * n)
+                                st["aktif"] = False
+                                st["direct_taze"] = False
+                            else:
+                                if st["aktif"] is not True or not st["direct_taze"]:
+                                    if st["direct"] is not None:
+                                        istemci.mod_guncelle(cid, {**st["direct"], "colors": []})
+                                        time.sleep(0.05)
+                                        st["direct_taze"] = True
+                                istemci.led_guncelle(cid, [tuple(renk)] * n)
+                                st["aktif"] = True
                         uygulanan_surum = surum
+                        with self._kilit:
+                            self._durum["yazim"] = int(self._durum.get("yazim", 0)) + 1
+                        self._durum_yaz(acik=hedef_acik,
+                                        renk=tuple(renk) if hedef_acik else (0, 0, 0))
                     except Exception as e:
-                        self._log(T(f"Kasa ışığı yazılamadı: {e}",
-                                    f"Could not write case light: {e}"))
+                        self._log_throttle(T(f"{ad_tr} ışığı yazılamadı (OpenRGB): {e}",
+                                             f"Could not write {ad_en.lower()} light (OpenRGB): {e}"),
+                                           bekle=30.0)
                         try:
                             istemci.kapat()
                         except Exception:
                             pass
-                        istemci, cihaz = None, None
+                        istemci, durumlar = None, []
                         self._durum_yaz(bagli=False, metin="Bağlantı koptu", acik=None)
                         self._uyan.wait(1.5)
                         self._uyan.clear()
@@ -674,12 +899,37 @@ class KasaIsik(threading.Thread):
                 self._uyan.wait(0.25)
                 self._uyan.clear()
         finally:
-            if istemci is not None and cihaz is not None and self._cikista_kapat:
+            if istemci is not None and durumlar and self._cikista_kapat:
                 try:
-                    if off is not None and aktif_durum is not False:
-                        istemci.mod_guncelle(cihaz["id"], {**off, "colors": []})
-                        time.sleep(0.05)
+                    for st in durumlar:
+                        cihaz = st["cihaz"]
+                        if st["off"] is not None and st["aktif"] is not False:
+                            istemci.mod_guncelle(cihaz["id"], {**st["off"], "colors": []})
+                            time.sleep(0.03)
+                        elif st["off"] is None and st["aktif"] is not False:
+                            n = max(1, len(cihaz.get("leds", [])))
+                            if st["direct"] is not None:
+                                istemci.mod_guncelle(cihaz["id"], {**st["direct"], "colors": []})
+                            istemci.led_guncelle(cihaz["id"], [(0, 0, 0)] * n)
                 except Exception:
                     pass
             if istemci is not None:
-                istemci.kapat()
+                try:
+                    istemci.kapat()
+                except Exception:
+                    pass
+
+
+class KasaIsik(OpenRgbIsik):
+    """Kasa ışıkları (OpenRGB). Eski KasaIsik API'si korunur."""
+
+    def __init__(self, log_cb=None, baslangic: dict | None = None):
+        b = baslangic or {}
+        secimler = b.get("openrgb_secimler") if isinstance(b.get("openrgb_secimler"), dict) else None
+        super().__init__(log_cb=log_cb, baslangic=b, rol="case",
+                         secim=str(b.get("openrgb_case_device") or ""), secimler=secimler)
+
+    def ayarlar(self) -> dict:
+        with self._kilit:
+            return {"kasa_senkron": self.senkron, "kasa_acik": self.kasa_acik,
+                    "kasa_renk": list(self._renk)}

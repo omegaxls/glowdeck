@@ -35,6 +35,12 @@ switch between **Turkish / English** at runtime from the header.
   MonsterTuning, restart OpenRGB (or the app) so it finds the device again. OpenRGB is searched in
   common locations, via `OPENRGB_EXE`, `PATH`, or `settings.json` → `"openrgb_exe"` (the settings
   path is resolved next to the exe even in the packaged build).
+  **Device selection:** Settings → Devices lists every OpenRGB device and shows the auto-detected
+  role (case / keyboard / mouse). For the case you can pick **Automatic**, **All devices (\*)**
+  (every device not used as keyboard/mouse) or a specific device name; automatic mode still prefers
+  Monster/ASRock/Polychrome, then the first Direct-mode device. Any motherboard, RAM, GPU, fan or
+  case controller supported by OpenRGB therefore works (ASUS Aura, MSI Mystic Light, Gigabyte RGB
+  Fusion, ASRock Polychrome, Corsair, NZXT, ...).
 - **Keyboard & mouse lights:** synchronizes the **AJAZZ AK820 Pro** (2.4 GHz dongle `0C45:FDFD`,
   usage page `FF60`, interface 3; wired `0C45:8009/800A` fallback) and the **Pusat Ghost Pro
   Wireless** (CompX `3554:F512`) with the live strip color — solid color mode, same RGB, original
@@ -45,6 +51,15 @@ switch between **Turkish / English** at runtime from the header.
   off as well. Requires `hidapi` (bundled in the installer/exe). Keyboard/mouse vendor software
   (`DeviceDriver.exe`, `Mouse Drive Beta.exe`) can briefly compete for the HID device — one retry is
   enough; a sleeping wireless mouse is detected silently and picked up again when it wakes.
+  **Other popular keyboards/mice (OpenRGB):** any keyboard or mouse that OpenRGB supports in Direct
+  mode — e.g. Corsair (K70/K65/…), Razer (BlackWidow, Huntsman, DeathAdder, Basilisk, Viper), Logitech
+  G (G915/G815/G512, G502/G Pro…), SteelSeries (Apex, Rival, Aerox), HyperX (Alloy, Pulsefire), ASUS
+  ROG, MSI, Gigabyte, Cooler Master, Keychron, Glorious — is synced with the strip color. Devices
+  whose OpenRGB name looks like a keyboard/mouse are picked automatically; any other device can be
+  assigned in Settings → Devices (case / keyboard / mouse; stored in `control-settings.json` as
+  `openrgb_case_device`, `openrgb_keyboard_device`, `openrgb_mouse_device`). The keyboard/mouse
+  sync toggles and the full-exit off apply to them as well, and the native AJAZZ/Pusat HID drivers
+  keep working alongside OpenRGB.
 - **Color:** RGB sliders, live preview and a 15-color palette — Red `#FF0000`, Orange `#FF6E14`,
   **Amber `#FFA000`**, Yellow `#FFFF00`, Lime, Green, **Turquoise `#40E0D0`**, Cyan, Blue, Indigo,
   Purple, Pink, White, Warm white, Daylight (hover shows the color name on the swatch).
