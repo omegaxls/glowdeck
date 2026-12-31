@@ -1,0 +1,199 @@
+name: Build and release (Windows)
+
+# Tag push (vX.Y.Z): build -> SignPath (manual approval) -> verify -> SHA256 -> GitHub Release.
+# Manual run: build only (and sign if SignPath secrets/variables are configured).
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  windows:
+    name: Build, sign and release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+
+      - name: Read version and check consistency
+        id: version
+        shell: pwsh
+        run: |
+          $line = Select-String -Path updater.py -Pattern '^SURUM\s*=\s*"([^"]+)"' -Encoding UTF8 | Select-Object -First 1
+          if (-not $line) { throw "SURUM not found in updater.py" }
+          $version = $line.Matches[0].Groups[1].Value
+          if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version: $version" }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "Tag $($env:GITHUB_REF_NAME) does not match updater.py SURUM v$version"
+          }
+          $vi = Get-Content version_info.txt -Raw -Encoding UTF8
+          if ($vi -notmatch "FileVersion', '$([regex]::Escape($version))'" -or
+              $vi -notmatch "ProductVersion', '$([regex]::Escape($version))'") {
+            throw "version_info.txt does not match SURUM $version"
+          }
+          $iss = Get-Content installer\GlowDeckSetup.iss -Raw -Encoding UTF8
+          if ($iss -notmatch [regex]::Escape("#define UygulamaSurum `"$version`"")) {
+            throw "installer/GlowDeckSetup.iss UygulamaSurum does not match SURUM $version"
+          }
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Encoding utf8 -Append
+          Write-Host "GlowDeck version: $version"
+
+      - name: Install Python dependencies
+        shell: pwsh
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements.txt "pyinstaller==6.22.3"
+
+      - name: Syntax check
+        shell: pwsh
+        run: |
+          python -m py_compile control.py ambience.py case_lights.py peripheral_lights.py strip.py themes.py tray.py updater.py languages.py hotkeys.py music.py strip_cli.py scan.py
+
+      - name: Build GlowDeck.exe
+        shell: pwsh
+        run: |
+          python -m PyInstaller --noconfirm --clean --onefile --windowed `
+            --name GlowDeck --icon glowdeck.ico --version-file version_info.txt `
+            --hidden-import pystray._win32 --hidden-import PIL.ImageTk `
+            --hidden-import PIL._imagingtk --hidden-import hid `
+            --exclude-module cv2 --exclude-module PIL._avif --exclude-module PIL._webp `
+            --exclude-module PIL._imagingcms --exclude-module setuptools --exclude-module pydoc `
+            --exclude-module doctest --exclude-module numpy.f2py --exclude-module numpy.testing `
+            control.py
+          if (-not (Test-Path dist\GlowDeck.exe)) { throw "PyInstaller build failed" }
+          Copy-Item dist\GlowDeck.exe .\GlowDeck.exe -Force
+          $vi = (Get-Item .\GlowDeck.exe).VersionInfo
+          $vi | Format-List FileVersion, ProductVersion, ProductName, CompanyName, OriginalFilename
+          if ($vi.ProductName -ne 'GlowDeck') { throw "Unexpected ProductName: $($vi.ProductName)" }
+          if ($vi.FileVersion -notlike "${{ steps.version.outputs.version }}*") { throw "Unexpected FileVersion: $($vi.FileVersion)" }
+
+      - name: Install Inno Setup
+        shell: pwsh
+        run: |
+          $setup = Join-Path $env:RUNNER_TEMP "innosetup.exe"
+          Invoke-WebRequest -Uri "https://jrsoftware.org/download.php/is.exe" -OutFile $setup
+          Start-Process -FilePath $setup -ArgumentList "/VERYSILENT", "/SUPPRESSMSGBOXES", "/NORESTART", "/SP-" -Wait
+          $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup*", "C:\Program Files\Inno Setup*" -Recurse -Filter ISCC.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found after installing Inno Setup" }
+          Write-Host "ISCC: $($iscc.FullName)"
+
+      - name: Build installer
+        shell: pwsh
+        run: |
+          $iscc = Get-ChildItem "C:\Program Files (x86)\Inno Setup*", "C:\Program Files\Inno Setup*" -Recurse -Filter ISCC.exe -ErrorAction SilentlyContinue | Select-Object -First 1
+          if (-not $iscc) { throw "ISCC.exe not found" }
+          & $iscc.FullName "installer\GlowDeckSetup.iss"
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          $installer = "release\GlowDeckSetup-${{ steps.version.outputs.version }}.exe"
+          if (-not (Test-Path $installer)) { throw "Installer not found: $installer" }
+          $vi = (Get-Item $installer).VersionInfo
+          $vi | Format-List FileVersion, ProductVersion, ProductName, CompanyName
+          Get-Item .\GlowDeck.exe, $installer | Select-Object Name, Length
+
+      - name: Stage unsigned artifacts
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path signpath-input | Out-Null
+          Copy-Item .\GlowDeck.exe signpath-input\GlowDeck.exe -Force
+          Copy-Item "release\GlowDeckSetup-${{ steps.version.outputs.version }}.exe" signpath-input\ -Force
+          Get-ChildItem signpath-input | Select-Object Name, Length
+
+      - name: Upload unsigned artifact
+        id: upload_unsigned
+        uses: actions/upload-artifact@v4
+        with:
+          name: glowdeck-windows-unsigned
+          path: signpath-input/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Submit signing request to SignPath
+        id: signpath
+        if: >-
+          env.SIGNPATH_API_TOKEN != '' &&
+          vars.SIGNPATH_ORGANIZATION_ID != '' &&
+          vars.SIGNPATH_PROJECT_SLUG != '' &&
+          vars.SIGNPATH_SIGNING_POLICY_SLUG != '' &&
+          vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG != ''
+        uses: signpath/github-action-submit-signing-request@v3
+        env:
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG }}
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.upload_unsigned.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.version.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: "1800"
+          output-artifact-directory: signed
+
+      - name: Signing skipped notice
+        if: steps.signpath.outcome == 'skipped'
+        shell: pwsh
+        run: |
+          Write-Host "::warning::SignPath secrets/variables are not configured. Only the unsigned build artifact was produced; no GitHub Release was created."
+
+      - name: Verify signatures and write SHA256SUMS
+        if: steps.signpath.outcome == 'success'
+        shell: pwsh
+        run: |
+          $files = Get-ChildItem -Path signed -Recurse -Filter *.exe | Sort-Object Name
+          if (-not $files) { throw "No signed executables found in signed/" }
+          $lines = @()
+          foreach ($f in $files) {
+            $sig = Get-AuthenticodeSignature -FilePath $f.FullName
+            Write-Host "$($f.Name): $($sig.Status) - $($sig.SignerCertificate.Subject)"
+            if ($sig.Status -ne 'Valid') { throw "Invalid signature for $($f.Name): $($sig.Status) $($sig.StatusMessage)" }
+            if ($sig.SignerCertificate.Subject -notmatch 'SignPath Foundation') {
+              throw "Unexpected signer for $($f.Name): $($sig.SignerCertificate.Subject)"
+            }
+            $hash = (Get-FileHash -FilePath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $lines += "$hash  $($f.Name)"
+          }
+          $lines | Set-Content -Path signed\SHA256SUMS.txt -Encoding utf8
+          Get-Content signed\SHA256SUMS.txt
+
+      - name: Upload signed artifact
+        if: steps.signpath.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: glowdeck-windows-signed
+          path: signed/
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signpath.outcome == 'success'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: GlowDeck ${{ github.ref_name }}
+          body: |
+            Windows installer and portable exe for **GlowDeck ${{ github.ref_name }}**.
+
+            - **Signed release:** Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+            - **Verifying your download:** run `Get-AuthenticodeSignature .\GlowDeckSetup-${{ steps.version.outputs.version }}.exe` in PowerShell; `Status` must be `Valid` with signer **SignPath Foundation**. Compare the SHA-256 with `SHA256SUMS.txt` below.
+            - **SmartScreen:** New releases may still show a reputation warning for a short time even when signed — click **More info → Run anyway** after verifying the signature.
+            - **Code signing policy:** https://github.com/omegaxls/glowdeck/blob/main/CODE_SIGNING.md
+
+            SHA-256 checksums are in `SHA256SUMS.txt`.
+          files: |
+            signed/GlowDeck.exe
+            signed/GlowDeckSetup-*.exe
+            signed/SHA256SUMS.txt
+          fail_on_unmatched_files: true
