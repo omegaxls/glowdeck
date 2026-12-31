@@ -1,14 +1,19 @@
-; GlowDeck — Inno Setup 7 kurulum betiği (Türkçe / English)
+﻿; GlowDeck - Inno Setup 7 kurulum betigi (Turkce / English)
 ; Derleme: ISCC.exe installer\GlowDeckSetup.iss
 
-#define UygulamaSurum "1.1.0"
+#define UygulamaSurum "1.2.0"
 #define UygulamaExe "GlowDeck.exe"
+#define UygulamaAdi "GlowDeck"
 
 [Setup]
 AppId={{367BDEA0-9DE4-4F7D-A86D-45012A3BBAF0}
-AppName=GlowDeck
+AppName={#UygulamaAdi}
 AppVersion={#UygulamaSurum}
-AppVerName=GlowDeck {#UygulamaSurum}
+AppVerName={#UygulamaAdi} {#UygulamaSurum}
+AppPublisher=omegaxls
+AppPublisherURL=https://github.com/omegaxls/mrstar-led
+AppSupportURL=https://github.com/omegaxls/mrstar-led/issues
+AppUpdatesURL=https://github.com/omegaxls/mrstar-led/releases
 DefaultDirName={autopf}\GlowDeck
 DefaultGroupName={cm:UygulamaAdi}
 DisableProgramGroupPage=yes
@@ -28,9 +33,11 @@ ArchitecturesInstallIn64BitMode=x64compatible
 ShowLanguageDialog=yes
 UsePreviousLanguage=no
 LanguageDetectionMethod=uilanguage
-VersionInfoVersion=1.1.0.0
+VersionInfoCompany=omegaxls
+VersionInfoVersion=1.2.0.0
 VersionInfoProductName=GlowDeck
 VersionInfoDescription=GlowDeck Setup
+VersionInfoCopyright=Copyright (c) 2026 omegaxls
 
 [Languages]
 Name: "turkish"; MessagesFile: "compiler:Languages\Turkish.isl"
@@ -39,15 +46,15 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 turkish.UygulamaAdi=GlowDeck
 english.UygulamaAdi=GlowDeck
-turkish.UygulamaAciklama=MR Star LED şeridi, kasa, klavye ve fare ışıklarını tek panelde kontrol eder
+turkish.UygulamaAciklama=MR Star LED seridi, kasa, klavye ve fare isiklarini tek panelde kontrol eder
 english.UygulamaAciklama=Control center for the MR Star LED strip, case, keyboard and mouse lights
-turkish.EkGorevler=Ek görevler:
+turkish.EkGorevler=Ek gorevler:
 english.EkGorevler=Additional tasks:
-turkish.MasaustuKisayolu=Masaüstü kısayolu oluştur
+turkish.MasaustuKisayolu=Masaustu kisayolu olustur
 english.MasaustuKisayolu=Create a desktop shortcut
-turkish.BaslatAciklama=GlowDeck'i şimdi başlat
+turkish.BaslatAciklama=GlowDeck'i simdi baslat
 english.BaslatAciklama=Launch GlowDeck now
-turkish.KaldirMenu=Kaldır
+turkish.KaldirMenu=Kaldir
 english.KaldirMenu=Uninstall
 
 [Tasks]
@@ -56,8 +63,11 @@ Name: "desktopicon"; Description: "{cm:MasaustuKisayolu}"; GroupDescription: "{c
 [Files]
 Source: "..\{#UygulamaExe}"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\glowdeck.ico"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
-Source: "..\settings.json"; DestDir: "{app}"; Flags: onlyifdoesntexist
+Source: "..\README.tr.md"; DestDir: "{app}"; DestName: "README.md"; Flags: ignoreversion; Languages: turkish
+Source: "..\README.md"; DestDir: "{app}"; DestName: "README.md"; Flags: ignoreversion; Languages: english
+Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\CODE_SIGNING.md"; DestDir: "{app}"; Flags: ignoreversion
+Source: "..\settings.default.json"; DestDir: "{app}"; DestName: "settings.json"; Flags: onlyifdoesntexist
 Source: "lang_tr.txt"; DestDir: "{app}"; DestName: "language.txt"; Flags: ignoreversion; Languages: turkish
 Source: "lang_en.txt"; DestDir: "{app}"; DestName: "language.txt"; Flags: ignoreversion; Languages: english
 
@@ -69,12 +79,18 @@ Name: "{autodesktop}\{cm:UygulamaAdi}"; Filename: "{app}\{#UygulamaExe}"; Workin
 [Run]
 Filename: "{app}\{#UygulamaExe}"; Description: "{cm:BaslatAciklama}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
+[UninstallRun]
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN MrStarAmbiyans /F"; Flags: runhidden; RunOnceId: "MrStarAmbiyansGorev"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN GlowDeckAmbiyans /F"; Flags: runhidden; RunOnceId: "GlowDeckAmbiyansGorev"
+
 [UninstallDelete]
 Type: files; Name: "{app}\control-settings.json"
 Type: files; Name: "{app}\control.log"
 Type: files; Name: "{app}\language.txt"
 Type: files; Name: "{app}\peripheral-backup.json"
 Type: files; Name: "{app}\ble-writes.log"
+Type: files; Name: "{app}\ambience.log"
+Type: files; Name: "{app}\ambience.pid"
 Type: dirifempty; Name: "{app}"
 
 [Code]
@@ -84,7 +100,7 @@ var
 begin
   Result := False;
   if Exec(ExpandConstant('{cmd}'),
-          '/C tasklist /FI "IMAGENAME eq GlowDeck.exe" /NH | find /I "GlowDeck.exe" >NUL || tasklist /FI "IMAGENAME eq MRStarControl.exe" /NH | find /I "MRStarControl.exe" >NUL',
+          '/C tasklist /FI "IMAGENAME eq GlowDeck.exe" /NH | find /I "GlowDeck.exe" >NUL || tasklist /FI "IMAGENAME eq GlowDeck.exe" /NH | find /I "GlowDeck.exe" >NUL',
           '', SW_HIDE, ewWaitUntilTerminated, Sonuc) then
     Result := (Sonuc = 0);
 end;
@@ -99,7 +115,7 @@ begin
   ExeYol := ExpandConstant('{app}\GlowDeck.exe');
   if FileExists(ExeYol) then
     Exec(ExeYol, '--cikis', '', SW_HIDE, ewWaitUntilTerminated, Sonuc);
-  ExeYol := ExpandConstant('{app}\MRStarControl.exe');
+  ExeYol := ExpandConstant('{app}\GlowDeck.exe');
   if FileExists(ExeYol) then
     Exec(ExeYol, '--cikis', '', SW_HIDE, ewWaitUntilTerminated, Sonuc);
   for I := 1 to 30 do
@@ -110,7 +126,7 @@ begin
   end;
   Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM GlowDeck.exe /T /F',
        '', SW_HIDE, ewWaitUntilTerminated, Sonuc);
-  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM MRStarControl.exe /T /F',
+  Exec(ExpandConstant('{sys}\taskkill.exe'), '/IM GlowDeck.exe /T /F',
        '', SW_HIDE, ewWaitUntilTerminated, Sonuc);
   Sleep(500);
 end;
