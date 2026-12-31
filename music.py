@@ -67,7 +67,7 @@ class MuzikDinleyici:
         if self._thread is not None:
             return
         self._dur = False
-        self._thread = threading.Thread(target=self._calis, name="mrstar-muzik", daemon=True)
+        self._thread = threading.Thread(target=self._calis, name="glowdeck-muzik", daemon=True)
         self._thread.start()
 
     def durdur(self) -> None:

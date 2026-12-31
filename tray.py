@@ -12,21 +12,22 @@ import threading
 from pathlib import Path
 
 from languages import T
+from settings_schema import ayar_duzelt
 
 MODLAR = [
-    ("pencere", T("Pencere (ön plan)", "Window (foreground)")),
-    ("oyun", T("Oyun", "Game")),
-    ("film", T("Film", "Movie")),
-    ("muzik", T("Müzik", "Music")),
+    ("window", T("Pencere (ön plan)", "Window (foreground)")),
+    ("game", T("Oyun", "Game")),
+    ("movie", T("Film", "Movie")),
+    ("music", T("Müzik", "Music")),
     ("dune", T("Dune (Arrakis)", "Dune (Arrakis)")),
-    ("ortalama", T("Ortalama", "Average")),
-    ("baskin", T("Baskın", "Dominant")),
-    ("kenar", T("Kenar", "Edge")),
+    ("average", T("Ortalama", "Average")),
+    ("dominant", T("Baskın", "Dominant")),
+    ("edge", T("Kenar", "Edge")),
 ]
 MOD_ETIKET = dict(MODLAR)
 ETIKET_MOD = {v: k for k, v in MODLAR}
 KAYNAKLAR = [("loopback", T("PC sesi (loopback)", "PC audio (loopback)")),
-             ("girdi", T("Mikrofon / giriş", "Microphone / input"))]
+             ("input", T("Mikrofon / giriş", "Microphone / input"))]
 KAYNAK_ETIKET = dict(KAYNAKLAR)
 ETIKET_KAYNAK = {v: k for k, v in KAYNAKLAR}
 PARLAKLIKLAR = (25, 50, 75, 100)
@@ -52,7 +53,7 @@ class Tepsi:
 
     def _ayar_oku(self) -> dict:
         try:
-            return json.loads(self.ayar_yolu.read_text(encoding="utf-8"))
+            return ayar_duzelt(json.loads(self.ayar_yolu.read_text(encoding="utf-8")))
         except Exception:
             return {}
 
@@ -65,15 +66,16 @@ class Tepsi:
         return self.kontrol.get("durum") or {}
 
     def _aktif_mod(self) -> str:
-        return str(self._durum().get("mod") or self._ayar_oku().get("mod") or "pencere")
+        d = self._durum()
+        return str(d.get("mode") or d.get("mod") or self._ayar_oku().get("mode") or "window")
 
     # --- menü eylemleri ---------------------------------------------------
 
     def _mod_sec(self, mod: str):
         def eylem(icon, item):
             a = self._ayar_oku()
-            a["mod"] = mod
-            a["otomatik_baslat_mod"] = mod  # yeniden başlatmada da aynı mod açılsın
+            a["mode"] = mod
+            a["autostart_mode"] = mod  # yeniden başlatmada da aynı mod açılsın
             self._ayar_yaz(a)
             self.kontrol["ayar_yenile"] = True
         return eylem
@@ -81,7 +83,7 @@ class Tepsi:
     def _parlaklik_sec(self, deger: int):
         def eylem(icon, item):
             a = self._ayar_oku()
-            a["parlaklik"] = int(deger)
+            a["brightness"] = int(deger)
             self._ayar_yaz(a)
             self.kontrol["ayar_yenile"] = True
         return eylem
@@ -93,7 +95,7 @@ class Tepsi:
         if self._pencere_acik:
             return
         self._pencere_acik = True
-        threading.Thread(target=self._ayar_penceresi, name="mrstar-ayar", daemon=True).start()
+        threading.Thread(target=self._ayar_penceresi, name="glowdeck-ayar", daemon=True).start()
 
     def _cikis(self, icon, item):
         self.kontrol["cikis"] = True
@@ -102,12 +104,13 @@ class Tepsi:
         d = self._durum()
         if not d:
             return T("Durum: başlatılıyor...", "Status: starting...")
-        etiket = MOD_ETIKET.get(d.get("mod"), d.get("mod"))
+        aktif = d.get("mode") or d.get("mod")
+        etiket = MOD_ETIKET.get(aktif, aktif)
         parcalar = [str(etiket), f"{d.get('fps', '?')} fps"]
         takip = d.get("takip")
         if takip and takip not in ("tam ekran", "müzik (ses)"):
             parcalar.append(T(f"takip: {str(takip)[:30]}", f"tracking: {str(takip)[:30]}"))
-        elif takip == "tam ekran" and d.get("mod") in ("pencere", "oyun"):
+        elif takip == "tam ekran" and (d.get("mode") or d.get("mod")) in ("window", "game"):
             parcalar.append(T("takip: tam ekran", "tracking: full screen"))
         if not d.get("bagli", True):
             parcalar.append(T("bağlantı yok", "disconnected"))
@@ -152,7 +155,7 @@ class Tepsi:
             par_items.append(pystray.MenuItem(
                 f"%{deger}",
                 self._parlaklik_sec(deger),
-                checked=lambda item, v=deger: int(self._ayar_oku().get("parlaklik", 100) or 0) == v,
+                checked=lambda item, v=deger: int(self._ayar_oku().get("brightness", 100) or 0) == v,
                 radio=True,
             ))
         menu = pystray.Menu(
@@ -169,7 +172,7 @@ class Tepsi:
                              self._cikis),
         )
         self._icon = pystray.Icon("glowdeck_ambiyans", self._simge_olustur(), "GlowDeck", menu)
-        threading.Thread(target=self._icon.run, name="mrstar-tepsi-loop", daemon=True).start()
+        threading.Thread(target=self._icon.run, name="glowdeck-tepsi-loop", daemon=True).start()
         return True
 
     def durdur(self) -> None:
@@ -253,8 +256,8 @@ class Tepsi:
 
         # Mod
         etiket(T("Mod", "Mode"))
-        mod_var = tk.StringVar(value=MOD_ETIKET.get(ayar.get("mod", "pencere"),
-                                                    MOD_ETIKET["pencere"]))
+        mod_var = tk.StringVar(value=MOD_ETIKET.get(ayar.get("mode", "window"),
+                                                    MOD_ETIKET["window"]))
         mod_menu = tk.OptionMenu(govde, mod_var, *[e for _, e in MODLAR])
         mod_menu.config(bg="#223041", fg=FG, activebackground=VURGU, activeforeground="#0b0f14",
                         highlightthickness=0, bd=0, font=("Segoe UI", 10), anchor="w",
@@ -266,7 +269,7 @@ class Tepsi:
 
         # Müzik kaynağı
         etiket(T("Müzik kaynağı", "Music source"))
-        kaynak_var = tk.StringVar(value=KAYNAK_ETIKET.get(ayar.get("muzik_kaynak", "loopback"),
+        kaynak_var = tk.StringVar(value=KAYNAK_ETIKET.get(ayar.get("music_source", "loopback"),
                                                          KAYNAK_ETIKET["loopback"]))
         kaynak_menu = tk.OptionMenu(govde, kaynak_var, *[e for _, e in KAYNAKLAR])
         kaynak_menu.config(bg="#223041", fg=FG, activebackground=VURGU, activeforeground="#0b0f14",
@@ -278,23 +281,23 @@ class Tepsi:
         satir += 1
 
         fps_var = olcek_satiri(T("FPS (ekran modları)", "FPS (screen modes)"), "fps", 5, 60, 1)
-        fps_oyun_var = olcek_satiri(T("Oyun modu FPS", "Game mode FPS"), "fps_oyun", 5, 60, 1)
-        parlaklik_var = olcek_satiri(T("Parlaklık tavanı (%)", "Brightness cap (%)"), "parlaklik", 5, 100, 1)
-        doygunluk_var = olcek_satiri(T("Renk doygunluğu", "Color saturation"), "doygunluk", 1.0, 2.0, 0.05)
+        fps_oyun_var = olcek_satiri(T("Oyun modu FPS", "Game mode FPS"), "fps_game", 5, 60, 1)
+        parlaklik_var = olcek_satiri(T("Parlaklık tavanı (%)", "Brightness cap (%)"), "brightness", 5, 100, 1)
+        doygunluk_var = olcek_satiri(T("Renk doygunluğu", "Color saturation"), "saturation", 1.0, 2.0, 0.05)
         yumusatma_var = olcek_satiri(T("Yumuşatma (küçük = yavaş geçiş)",
                                        "Smoothing (smaller = slower transition)"),
-                                     "yumusatma", 0.1, 1.0, 0.05)
-        esik_var = olcek_satiri(T("Değişim eşiği", "Change threshold"), "esik", 0, 20, 1)
+                                     "smoothing", 0.1, 1.0, 0.05)
+        esik_var = olcek_satiri(T("Değişim eşiği", "Change threshold"), "threshold", 0, 20, 1)
         min_par_var = olcek_satiri(T("En düşük parlaklık (%)", "Minimum brightness (%)"),
-                                   "min_parlaklik", 1, 30, 1)
+                                   "min_brightness", 1, 30, 1)
 
         # bayraklar
         tk.Frame(govde, bg="#2a3644", height=1).grid(row=satir, column=0, columnspan=2,
                                                     sticky="ew", padx=14, pady=(10, 4))
         satir += 1
-        tam_var = tk.BooleanVar(value=bool(ayar.get("tam_parlaklik", True)))
-        kilit_var = tk.BooleanVar(value=bool(ayar.get("kilitte_kapat", True)))
-        cikis_var = tk.BooleanVar(value=bool(ayar.get("cikista_kapat", False)))
+        tam_var = tk.BooleanVar(value=bool(ayar.get("full_brightness", True)))
+        kilit_var = tk.BooleanVar(value=bool(ayar.get("turn_off_on_lock", True)))
+        cikis_var = tk.BooleanVar(value=bool(ayar.get("turn_off_on_exit", False)))
         for metin, var in (
             (T("Her zaman tam parlaklık", "Always full brightness"), tam_var),
             (T("Ekran kilitlenince ışıkları kapat", "Turn lights off when screen is locked"), kilit_var),
@@ -322,19 +325,19 @@ class Tepsi:
         def kaydet():
             try:
                 a = dict(self._ayar_oku())
-                a["mod"] = ETIKET_MOD.get(mod_var.get(), "pencere")
-                a["otomatik_baslat_mod"] = a["mod"]
-                a["muzik_kaynak"] = ETIKET_KAYNAK.get(kaynak_var.get(), "loopback")
+                a["mode"] = ETIKET_MOD.get(mod_var.get(), "window")
+                a["autostart_mode"] = a["mode"]
+                a["music_source"] = ETIKET_KAYNAK.get(kaynak_var.get(), "loopback")
                 a["fps"] = int(round(float(fps_var.get())))
-                a["fps_oyun"] = int(round(float(fps_oyun_var.get())))
-                a["parlaklik"] = int(round(float(parlaklik_var.get())))
-                a["doygunluk"] = round(float(doygunluk_var.get()), 2)
-                a["yumusatma"] = round(float(yumusatma_var.get()), 2)
-                a["esik"] = int(round(float(esik_var.get())))
-                a["min_parlaklik"] = int(round(float(min_par_var.get())))
-                a["tam_parlaklik"] = bool(tam_var.get())
-                a["kilitte_kapat"] = bool(kilit_var.get())
-                a["cikista_kapat"] = bool(cikis_var.get())
+                a["fps_game"] = int(round(float(fps_oyun_var.get())))
+                a["brightness"] = int(round(float(parlaklik_var.get())))
+                a["saturation"] = round(float(doygunluk_var.get()), 2)
+                a["smoothing"] = round(float(yumusatma_var.get()), 2)
+                a["threshold"] = int(round(float(esik_var.get())))
+                a["min_brightness"] = int(round(float(min_par_var.get())))
+                a["full_brightness"] = bool(tam_var.get())
+                a["turn_off_on_lock"] = bool(kilit_var.get())
+                a["turn_off_on_exit"] = bool(cikis_var.get())
                 self._ayar_yaz(a)
                 self.kontrol["ayar_yenile"] = True
                 durum_var.set(T("Kaydedildi — hemen uygulandı ✓", "Saved — applied immediately ✓"))

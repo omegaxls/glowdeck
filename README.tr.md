@@ -5,7 +5,7 @@
 
 [English](README.md) · **Türkçe**
 
-**GlowDeck**, **MR Star BLE LED şeridini** (`GATT--DEMO` olarak görünür, ör.
+**GlowDeck**, bir **BLE LED şeridini** (`GATT--DEMO` olarak görünür, ör.
 `E4:98:BB:CC:FE:28`) **OpenRGB kasa ışıklarınla** (ASRock Monster Semruk Z790 ile test edildi,
 256 LED) birlikte kontrol eden ve desteklenen bir **klavye** (AJAZZ AK820 Pro, 2.4 GHz alıcı ya da
 kablolu) ile **farenin** (Pusat Ghost Pro Wireless) ışıklarını bu renge senkronlayan bağımsız bir
@@ -15,7 +15,7 @@ arasında anında geçebilirsin.
 
 > Şerit tek bölgeli analog RGB'dir; tüm LED'ler aynı rengi gösterir. Bölgesel ambiyans için
 > adreslenebilir şerit (WS2812B + ESP32/WLED) gerekir.
-> Telefondaki MR Star uygulaması şeride bağlıyken PC bağlanamaz; telefon uygulamasını kapat.
+> Telefondaki şerit uygulaması şeride bağlıyken PC bağlanamaz; telefon uygulamasını kapat.
 > Şeride eşlenmiş bir telefon (ya da başka bir BLE merkezi) arka planda bağlanırsa şerit kısa süre
 > varsayılan rengine atlayıp geri dönebilir; PC şeridi kontrol ederken o telefonun Bluetooth'unu
 > kapat.
@@ -109,7 +109,7 @@ Durum `control-settings.json`, işlem kaydı `control.log` dosyasında (exe'nin 
 - **GlowDeck adı korunuyor** — uygulama, exe (`GlowDeck.exe`), kurulum paketi
   (`GlowDeckSetup-1.2.0.exe`), zamanlanmış görev (`GlowDeckAmbiyans`), pencere/tepsi başlıkları ve
   dosya adları **GlowDeck**; veri dosyaları (`control-settings.json`, `settings.json`) korunur;
-  kaldırma eski `MrStarAmbiyans` görevini de temizler.
+  kaldırma `GlowDeckAmbiyans` zamanlanmış görevini de temizler.
 - **Daha kompakt arayüz** — 1920x1080 gibi ekranlarda pencere, çalışma alanının en fazla ~%80'i
   kadar yüksek olacak şekilde otomatik ölçeklenir; kart boşlukları sıkıştırıldı, uzun açıklamalar
   ipucu balonuna taşındı; monitör çözünürlüğü/yerleşimi değişince (`WM_DISPLAYCHANGE`) arayüz
@@ -187,15 +187,15 @@ Dil seçimi: `--dil tr|en` (ya da `--lang`) > `language.txt` > Windows arayüz d
 Ambiyans süreci tek başına da çalışabilir (kontrol uygulaması paketliyken onu
 `GlowDeck.exe --ambiyans --mod <mod>` ile başlatır):
 
-- **Tepsi menüsü:** Durum (mod, fps, takip edilen pencere), **Mod ▸** (pencere, oyun, film, müzik,
-  dune, ortalama, baskın, kenar — `settings.json`a yazılır ve anında uygulanır), **Işıkları
+- **Tepsi menüsü:** Durum (mod, fps, takip edilen pencere), **Mod ▸** (window, game, movie, music,
+  dune, average, dominant, edge — `settings.json`a yazılır ve anında uygulanır), **Işıkları
   duraklat**, **Parlaklık tavanı ▸** (25/50/75/100), **Ayarlar…** (kaydırmalı panel: mod, fps,
   parlaklık, doygunluk, yumuşatma, eşik, minimum parlaklık, bayraklar, müzik kaynağı), **Çıkış**.
-- **Masaüstü yardımcıları:** `start.bat` (gizli çalışır, tepsi simgesiyle), `game.bat` (`--mod oyun`),
+- **Masaüstü yardımcıları:** `start.bat` (gizli çalışır, tepsi simgesiyle), `game.bat` (`--mod game`),
   `stop.bat`, `autostart.bat` (`GlowDeckAmbiyans` görevini kurar; oturum açılışından 20 sn sonra
-  `otomatik_baslat_mod` ile başlar), `autostart-remove.bat`, `GlowDeck.bat`.
+  `autostart_mode` ile başlar), `autostart-remove.bat`, `GlowDeck.bat`.
 - **Kilit / kapanma / uyku:** Ekran kilitlenince şerit kapatılır, kilit açılınca geri gelir
-  (`settings.json` → `kilitte_kapat: true`); kapanma/oturum kapatma ve uyku öncesi şerit söndürülür,
+  (`settings.json` → `turn_off_on_lock: true`); kapanma/oturum kapatma ve uyku öncesi şerit söndürülür,
   uyanınca bağlantı ve son renk tazelenir.
 - **Güç komutu notu:** Bu şerit `power off` sonrası geri açılmaz; "kapalı" görünüm parlaklık
   1/1000 (`0x0001`) yazılarak yapılır. Parlaklık ölçeği 0–1000'dir (`%100 = 1000 = 0x03E8`).
@@ -205,28 +205,29 @@ Ambiyans süreci tek başına da çalışabilir (kontrol uygulaması paketliyken
 | Anahtar | Anlamı |
 |---|---|
 | `mac` | cihaz adresi (boş → `GATT--DEMO` taranır; kayıtlı adres yanıt vermezse uygulama isimle taramaya düşer) |
-| `mod` | `pencere` / `oyun` / `film` / `muzik` / `dune` / `ortalama` / `baskin` / `kenar` (varsayılan `pencere`) |
+| `mode` | `window` / `game` / `movie` / `music` / `dune` / `average` / `dominant` / `edge` (varsayılan `window`) |
 | `monitor` | 1 = ana ekran, 2 = ikinci ekran, 0 = tüm ekranlar |
-| `fps` / `fps_oyun` | ekran modlarında saniyede güncelleme (1–60, varsayılan 60) |
-| `parlaklik` | parlaklık tavanı 0–100 (varsayılan 100) |
-| `tam_parlaklik` | `true`: ekran modlarında her zaman tavan; `false`: sahne parlaklığına göre kısılır |
-| `doygunluk` | renk canlılığı çarpanı (1.0–2.0) |
-| `yumusatma` | 0.1–1.0; küçük = daha yumuşak geçiş |
-| `min_parlaklik`, `esik` | en düşük parlaklık (%) ve BLE'ye yazım eşiği |
-| `cikista_kapat`, `kilitte_kapat` | çıkışta / kilitliyken şeridi kapat |
-| `muzik_kaynak` | `loopback` = PC'nin çalan sesi (varsayılan), `girdi` = mikrofon |
-| `muzik_girdi` | girdi aygıtı adı parçası (boş = varsayılan mikrofon) |
-| `otomatik_baslat_mod` | otomatik başlatma görevinin kullanacağı mod |
+| `fps` / `fps_game` | ekran modlarında saniyede güncelleme (1–60, varsayılan 60) |
+| `brightness` | parlaklık tavanı 0–100 (varsayılan 100) |
+| `full_brightness` | `true`: ekran modlarında her zaman tavan; `false`: sahne parlaklığına göre kısılır |
+| `saturation` | renk canlılığı çarpanı (1.0–2.0) |
+| `smoothing` | 0.1–1.0; küçük = daha yumuşak geçiş |
+| `min_brightness`, `threshold` | en düşük parlaklık (%) ve BLE'ye yazım eşiği |
+| `turn_off_on_exit`, `turn_off_on_lock` | çıkışta / kilitliyken şeridi kapat |
+| `music_source` | `loopback` = PC'nin çalan sesi (varsayılan), `input` = mikrofon |
+| `music_input` | girdi aygıtı adı parçası (boş = varsayılan mikrofon) |
+| `autostart_mode` | otomatik başlatma görevinin kullanacağı mod |
+| `reconnect_seconds` | BLE yeniden bağlanma denemeleri arası saniye (varsayılan 3) |
 | `openrgb_exe` | isteğe bağlı: kasa ışıkları için `OpenRGB.exe` tam yolu |
 
 ### Ambiyans modları
 
-- `pencere` — **ön plandaki pencerenin** baskın canlı rengi (masaüstü hariç; masaüstündeyken tam
+- `window` — **ön plandaki pencerenin** baskın canlı rengi (masaüstü hariç; masaüstündeyken tam
   ekrana düşer). Takip edilen kaynak tepsi durumunda ve `ambience.log` içinde görünür.
-- `oyun` — aynı pencere baskın rengi; daha hızlı tepki, daha canlı ton.
-- `film` — **dış %18 kenar + baskın renk harmanı**; siyah barlar ve kenardaki gri pikseller
+- `game` — aynı pencere baskın rengi; daha hızlı tepki, daha canlı ton.
+- `movie` — **dış %18 kenar + baskın renk harmanı**; siyah barlar ve kenardaki gri pikseller
   sayılmaz, siyah sahnede son renk korunur; yumuşak tam ekran takip.
-- `muzik` — ekranı değil **sesi** dinler: bas (25–250 Hz) kırmızı-turuncu, orta (250–2000 Hz)
+- `music` — ekranı değil **sesi** dinler: bas (25–250 Hz) kırmızı-turuncu, orta (250–2000 Hz)
   yeşil, tiz (2–10 kHz) mavi-mor; parlaklık ses seviyesiyle artar, bas vuruşunda kısa parlama;
   sessizlikte son renk en düşük parlaklıkta korunur. Kaynak: PC'nin çalan sesi (WASAPI loopback)
   ya da mikrofon.
@@ -235,14 +236,14 @@ Ambiyans süreci tek başına da çalışabilir (kontrol uygulaması paketliyken
   (hue ~41°) → altın kum (255,197,60) → ikindi bakırı → gün batımı kızılı. Mavi/lacivert ve
   beyaz yoktur. Ekranın ortalama parlaklığı fazı hafifçe kaydırır (parlak ekran amber/altın kuma,
   karanlık ekran koyu kor/kızıla yakın kalır); parlaklık paletle birlikte %22–100 arasında nefes
-  alır (`DUNE_PROFIL`: doygunluk 1,35, `tam_parlaklik=False`, `min_parlaklik=22`).
-- `ortalama` — tüm ekranın ortalama rengi.
-- `baskin` — tüm ekrandaki en baskın canlı renk.
-- `kenar` — tüm ekranın dış %18 çerçevesi.
+  alır (`DUNE_PROFIL`: doygunluk 1,35, `full_brightness=False`, `min_brightness=22`).
+- `average` — tüm ekranın ortalama rengi.
+- `dominant` — tüm ekrandaki en baskın canlı renk.
+- `edge` — tüm ekranın dış %18 çerçevesi.
 
-Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma` / `esik` /
-`min_parlaklik` değerlerini kendi profiline göre ezer (`dune` ayrıca `tam_parlaklik` değerini
-`False` yapar, böylece parlaklık nefes alır); `parlaklik` tavanı her modda geçerlidir.
+Profil notu: `game`, `movie`, `music` ve `dune` modları `saturation` / `smoothing` / `threshold` /
+`min_brightness` değerlerini kendi profiline göre ezer (`dune` ayrıca `full_brightness` değerini
+`False` yapar, böylece parlaklık nefes alır); `brightness` tavanı her modda geçerlidir.
 
 ### Hız notları
 
@@ -281,9 +282,9 @@ Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma
   (önce exe'yi derleyip köke kopyala; betik: `installer\GlowDeckSetup.iss`, diller:
   `installer\lang_tr.txt`, `installer\lang_en.txt`). İmzalı sürüm GitHub Actions'da
   `v1.2.0` etiketiyle derlenir; SignPath ayarları için bkz. `CODE_SIGNING.md`.
-- Ambiyans tek başına: `.venv\Scripts\python.exe ambience.py --mod oyun`
+- Ambiyans tek başına: `.venv\Scripts\python.exe ambience.py --mod game`
   (test: `--sure 10 --istatistik --tepsi-yok`)
-- Tek renk / protokol testi: `.venv\Scripts\python.exe mrstar_cli.py kirmizi`
+- Tek renk / protokol testi: `.venv\Scripts\python.exe strip_cli.py kirmizi`
   (ayrıca `mavi`, `yesil`, `beyaz`, `off`, `on`, `color 255 40 0`, `brightness 100`, `mode water`,
   `speed 60`)
 
@@ -303,7 +304,7 @@ Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma
 - `ambience.py` — ambiyans ana döngüsü, modlar, ekran yakalama, kilit/uyku, tepsi
 - `music.py` — müzik modu ses analizi (loopback / mikrofon), yumuşatılmış renk ve parlaklık
 - `tray.py` — ambiyans tepsi simgesi + tkinter ayar paneli
-- `mrstar.py` / `mrstar_cli.py` / `scan.py` — BLE protokolü, CLI ve cihaz tarama yardımcısı
+- `strip.py` / `strip_cli.py` / `scan.py` — BLE protokolü, CLI ve cihaz tarama yardımcısı
 - `settings.default.json` — temiz ambiyans varsayılanları (kurulumda `settings.json` olarak
   kopyalanır); yerel `settings.json`, `control-settings.json` ve `control.log` çalışırken oluşur ve
   git'e girmez
@@ -319,7 +320,7 @@ Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma
 
 Bu proje **OpenCode** (AI kodlama ajanı) ile birlikte geliştirildi; kullanılan model:
 **DeepSeek V4.1 Flash 1214**. Kod, testler, arayüz ve dokümantasyonun büyük kısmı bu model
-tarafından üretildi; her adım gerçek donanımla (MR Star LED şerit + ASRock Monster Semruk Z790
+tarafından üretildi; her adım gerçek donanımla (BLE LED şerit + ASRock Monster Semruk Z790
 kasa ışıkları + AJAZZ AK820 Pro klavye + Pusat Ghost Pro Wireless fare) test edilip doğrulandı.
 
 ## Destek Ol

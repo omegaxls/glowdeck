@@ -1,11 +1,11 @@
-"""GlowDeck — PC'den MR Star LED şeridi ve çevre birim ışığı kontrol merkezi.
+"""GlowDeck — PC'den BLE LED şeridi ve çevre birim ışığı kontrol merkezi.
 
 Tek pencerede:
   - Işık aç/kapat + parlaklık
   - Renk (RGB kaydıraklar, hazır renk paleti)
   - Cihazın kendi efektleri (1-117) + hız + yön
   - PC taraflı animasyonlu temalar (Dune, Matrix, Synthwave, Kor, Okyanus, Aurora)
-  - Ekran ambiyansı modları (pencere, oyun, film, müzik, dune, ...) başlat/durdur
+  - Ekran ambiyansı modları (window, game, movie, music, dune, ...) başlat/durdur
 
 Arka plandaki ambiyans çalışırken kontrol uygulaması açılınca şeridi devralır;
 "Başlat" ile ekran ambiyansına geri verilebilir. Bir renge/temaya dokununca
@@ -27,11 +27,12 @@ import tkinter as tk
 from pathlib import Path
 from tkinter import ttk
 
-from mrstar import (MrStar, build_brightness, build_color_hs, build_direction,
+from strip import (Strip, build_brightness, build_color_hs, build_direction,
                     build_mode, build_speed, build_static)
 import themes as temalar
 import languages as diller
 from languages import T
+from settings_schema import ayar_duzelt, mod_duzelt
 import case_lights as kasa_mod
 import peripheral_lights as cevre_mod
 import hotkeys as kisayol_mod
@@ -282,7 +283,7 @@ def _hs_fark(a: tuple[float, float], b: tuple[float, float]) -> float:
     return dh * 0.8 + abs(a[1] - b[1]) / 25.0
 
 
-# --- cihaz efektleri (MR Star protokolü) ------------------------------------
+# --- cihaz efektleri (BLE LED şerit protokolü) ------------------------------
 
 EFEKT_ADLARI: dict[int, str] = {
     1: "Otomatik döngü", 2: "Senfoni", 3: "Renkli enerji", 4: "Renkli zıplama",
@@ -361,21 +362,21 @@ def efekt_listesi() -> tuple[list[str], dict[str, int | None]]:
 
 # (anahtar, Türkçe ad, Türkçe açıklama, English name, English description)
 AMBIYANS_MODLAR = [
-    ("pencere", "Pencere", "Ön plandaki pencerenin baskın rengi",
+    ("window", "Pencere", "Ön plandaki pencerenin baskın rengi",
      "Window", "Dominant color of the foreground window"),
-    ("oyun", "Oyun", "Hızlı ve canlı ön plan rengi",
+    ("game", "Oyun", "Hızlı ve canlı ön plan rengi",
      "Game", "Fast, vivid foreground color"),
-    ("film", "Film", "Kenar çerçeve + baskın renk harmanı",
+    ("movie", "Film", "Kenar çerçeve + baskın renk harmanı",
      "Movie", "Edge frame + dominant color blend"),
-    ("muzik", "Müzik", "Çalan sese göre tepki (bas/orta/tiz)",
+    ("music", "Müzik", "Çalan sese göre tepki (bas/orta/tiz)",
      "Music", "Reacts to the playing audio (bass/mid/treble)"),
     ("dune", "Dune", "Dune teması sıcak kum paleti; yavaş döngü, ekran parlaklığına göre",
      "Dune", "Dune theme warm sand palette; slow loop, follows screen brightness"),
-    ("ortalama", "Ortalama", "Tüm ekranın ortalama rengi",
+    ("average", "Ortalama", "Tüm ekranın ortalama rengi",
      "Average", "Average color of the whole screen"),
-    ("baskin", "Baskın", "Ekrandaki en baskın canlı renk",
+    ("dominant", "Baskın", "Ekrandaki en baskın canlı renk",
      "Dominant", "Most dominant vivid color on screen"),
-    ("kenar", "Kenar", "Ekranın dış %18 çerçevesi",
+    ("edge", "Kenar", "Ekranın dış %18 çerçevesi",
      "Edge", "Outer 18% frame of the screen"),
 ]
 AMB_ETIKET = {m[0]: m[1] for m in AMBIYANS_MODLAR}
@@ -621,8 +622,8 @@ def ambiyans_calisiyor() -> tuple[bool, int, str]:
     if pid and pid_yasiyor(pid):
         mod = ""
         try:
-            a = json.loads(AYAR_DOSYA.read_text(encoding="utf-8"))
-            mod = str(a.get("mod") or "")
+            a = ayar_duzelt(json.loads(AYAR_DOSYA.read_text(encoding="utf-8")))
+            mod = str(a.get("mode") or "")
         except Exception:
             pass
         return True, pid, mod
@@ -651,12 +652,13 @@ def ambiyans_durdur() -> None:
 
 def ambiyans_baslat(mod: str) -> bool:
     """settings.json modunu yazıp arka plan ambiyansını başlatır; çalıştığını doğrular."""
+    mod = mod_duzelt(mod)
     try:
         a = {}
         if AYAR_DOSYA.exists():
-            a = json.loads(AYAR_DOSYA.read_text(encoding="utf-8"))
-        a["mod"] = mod
-        a["otomatik_baslat_mod"] = mod
+            a = ayar_duzelt(json.loads(AYAR_DOSYA.read_text(encoding="utf-8")))
+        a["mode"] = mod
+        a["autostart_mode"] = mod
         AYAR_DOSYA.write_text(json.dumps(a, indent=4, ensure_ascii=False), encoding="utf-8")
     except Exception:
         pass
@@ -686,7 +688,7 @@ class BleKontrol(threading.Thread):
     """Arka plan iş parçacığında BLE bağlantısı + tema animasyonu."""
 
     def __init__(self, mac: str | None, baslangic: dict, log_cb=None, kasa=None, cevre=None):
-        super().__init__(daemon=True, name="mrstar-ble")
+        super().__init__(daemon=True, name="glowdeck-ble")
         self.mac = mac or None
         self._log = log_cb or (lambda m: None)
         self.kasa = kasa  # KasaIsik: canlı renk kasa ışıklarına da iletilir
@@ -899,7 +901,7 @@ class BleKontrol(threading.Thread):
         self._log(T(f"Ekran yakalama hazır: {self._yak.bilgi}",
                     f"Screen capture ready: {self._yak.bilgi}"))
 
-    async def _ekran_kare(self, dev: MrStar, zorla: bool = False) -> None:
+    async def _ekran_kare(self, dev: Strip, zorla: bool = False) -> None:
         import ambience as ambiyans
         try:
             self._ekran_hazirla()
@@ -923,7 +925,7 @@ class BleKontrol(threading.Thread):
             pix = yak.al(region)
             if pix is None:
                 return
-            mod = "pencere" if self.ekran_kaynak == "pencere" else "baskin"
+            mod = "window" if self.ekran_kaynak == "pencere" else "dominant"
             r, g, b = ambiyans.renk_hesapla(pix, 64, 36, mod)
             if self._ekran_sm is None:
                 self._ekran_sm = [float(r), float(g), float(b)]
@@ -965,7 +967,7 @@ class BleKontrol(threading.Thread):
     # --- asyncio gövdesi ----------------------------------------------------
 
     async def _calis(self) -> None:
-        dev = MrStar(self.mac)
+        dev = Strip(self.mac)
         try:
             while not self._dur:
                 if self._birak:
@@ -1065,7 +1067,7 @@ class BleKontrol(threading.Thread):
 
     # --- çerçeve gönderimleri ----------------------------------------------
 
-    async def _yaz(self, dev: MrStar, *cerceveler: bytes, tekrar: int = 2,
+    async def _yaz(self, dev: Strip, *cerceveler: bytes, tekrar: int = 2,
                    ara: float = 0.06) -> None:
         """Komut çerçevelerini güvenilir biçimde gönderir.
 
@@ -1081,7 +1083,7 @@ class BleKontrol(threading.Thread):
                 if i < tekrar - 1 or fi < son:
                     await asyncio.sleep(ara)
 
-    async def _renk_moduna_gec(self, dev: MrStar, zorla: bool = False) -> None:
+    async def _renk_moduna_gec(self, dev: Strip, zorla: bool = False) -> None:
         """Cihazı sabit renk moduna alır.
 
         Bağlantı kurulunca `zorla=True` ile çağrılır: uygulama kapalıyken ya da bağlantı
@@ -1093,7 +1095,7 @@ class BleKontrol(threading.Thread):
             await self._yaz(dev, build_static())
             self._cihaz_efekt = False
 
-    async def _statik_yaz(self, dev: MrStar) -> None:
+    async def _statik_yaz(self, dev: Strip) -> None:
         # Rengi önce yaz: mod geçişi sırasında cihazın kayıtlı (pembe olabilen)
         # varsayılan rengi bir an görünmesin.
         cerceveler = [build_color_hs(self.h, self.s)]
@@ -1105,7 +1107,7 @@ class BleKontrol(threading.Thread):
         self._yazim += 1
         self._yayin_rgb(hsv_den_rgb(self.h, self.s, self.parlaklik))
 
-    async def _efekt_yaz(self, dev: MrStar) -> None:
+    async def _efekt_yaz(self, dev: Strip) -> None:
         await self._yaz(dev, build_mode(int(self.efekt)),
                         build_speed(self.efekt_hiz),
                         build_direction(self.yon_ileri),
@@ -1115,7 +1117,7 @@ class BleKontrol(threading.Thread):
         self._yazim += 1
         self._yayin_rgb(hsv_den_rgb(self.h, self.s, self.parlaklik))
 
-    async def _tema_kare(self, dev: MrStar, zorla: bool = False) -> None:
+    async def _tema_kare(self, dev: Strip, zorla: bool = False) -> None:
         simdi = time.perf_counter()
         if self._son_t is None:
             self._son_t = simdi
@@ -1134,7 +1136,7 @@ class BleKontrol(threading.Thread):
             self._yazim += 1
         self._yayin_rgb(hsv_den_rgb(h, s, par_top))
 
-    async def _tam_uygula(self, dev: MrStar) -> None:
+    async def _tam_uygula(self, dev: Strip) -> None:
         if self.kapali:
             await self._yaz(dev, _kapatma_cercevesi())
             self._yayin_rgb((0, 0, 0))
@@ -1169,7 +1171,7 @@ class BleKontrol(threading.Thread):
             await self._renk_moduna_gec(dev, zorla=True)
             await self._statik_yaz(dev)
 
-    async def _komut(self, dev: MrStar, k: tuple) -> None:
+    async def _komut(self, dev: Strip, k: tuple) -> None:
         ad = k[0]
         if ad == "renk":
             r, g, b = int(k[1]), int(k[2]), int(k[3])
@@ -2173,6 +2175,7 @@ class KontrolUygulamasi:
                     a.update(veri)
         except Exception:
             pass
+        a["ambiyans_mod"] = mod_duzelt(a.get("ambiyans_mod") or "dune", "dune")
         return a
 
     def _ble_baslangic(self) -> dict:
@@ -2260,11 +2263,11 @@ class KontrolUygulamasi:
             stil.theme_use("clam")
         except Exception:
             pass
-        stil.configure("MrStar.TCombobox",
+        stil.configure("GlowDeck.TCombobox",
                        fieldbackground=CARD2, background=CARD3, foreground=FG,
                        arrowcolor=MUTED, bordercolor=BORDER, lightcolor=BORDER,
                        darkcolor=BORDER, padding=S(7), arrowsize=S(11))
-        stil.map("MrStar.TCombobox",
+        stil.map("GlowDeck.TCombobox",
                  fieldbackground=[("readonly", CARD2), ("disabled", CARD)],
                  foreground=[("readonly", FG)],
                  selectbackground=[("readonly", CARD2)],
@@ -2750,7 +2753,7 @@ class KontrolUygulamasi:
 
         satir = tk.Frame(ic, bg=CARD)
         satir.pack(fill="x")
-        self.cmb_efekt = ttk.Combobox(satir, state="readonly", style="MrStar.TCombobox",
+        self.cmb_efekt = ttk.Combobox(satir, state="readonly", style="GlowDeck.TCombobox",
                                       values=self._efekt_etiketleri, height=26,
                                       font=f_g(10))
         self.cmb_efekt.pack(side="left", fill="x", expand=True)
@@ -3476,7 +3479,7 @@ class KontrolUygulamasi:
                 self.ble.devral()
                 self._amb_kuyruk.put(("hata", str(e)))
 
-        threading.Thread(target=is_yap, daemon=True, name="mrstar-amb-baslat").start()
+        threading.Thread(target=is_yap, daemon=True, name="glowdeck-amb-baslat").start()
 
     def _amb_durdur(self) -> None:
         if self._amb_islemi_suruyor:
@@ -3495,7 +3498,7 @@ class KontrolUygulamasi:
             except Exception as e:
                 self._amb_kuyruk.put(("hata", str(e)))
 
-        threading.Thread(target=is_yap, daemon=True, name="mrstar-amb-durdur").start()
+        threading.Thread(target=is_yap, daemon=True, name="glowdeck-amb-durdur").start()
 
     def _devral_gerekirse(self) -> None:
         """Ambiyans çalışıyorsa durdurup şeridi kontrol uygulamasına geri alır."""
@@ -4139,7 +4142,7 @@ class KontrolUygulamasi:
                 etiket = None
             self._ui_kuyruk.put(("guncelleme", etiket, bool(elle)))
 
-        threading.Thread(target=is_yap, daemon=True, name="mrstar-guncelleme").start()
+        threading.Thread(target=is_yap, daemon=True, name="glowdeck-guncelleme").start()
 
     def _guncelleme_sonucu(self, etiket, elle: bool = False) -> None:
         if etiket:
@@ -4418,7 +4421,7 @@ class KontrolUygulamasi:
             menu = self._tepsi_menusu()
             self._tepsi = pystray.Icon("glowdeck_kontrol", gorsel,
                                        T("GlowDeck", "GlowDeck"), menu)
-            threading.Thread(target=self._tepsi.run, name="mrstar-tepsi", daemon=True).start()
+            threading.Thread(target=self._tepsi.run, name="glowdeck-tepsi", daemon=True).start()
         except Exception as e:
             self._tepsi = None
             self._log_yaz(T(f"Tepsi simgesi başlatılamadı: {_kisa(e, 50)}",
@@ -4740,7 +4743,7 @@ class KontrolUygulamasi:
             finally:
                 self._cikis_bitti = True
 
-        threading.Thread(target=is_yap, daemon=True, name="mrstar-cikis").start()
+        threading.Thread(target=is_yap, daemon=True, name="glowdeck-cikis").start()
 
 
 # --- yardımcı arayüz parçaları ----------------------------------------------
@@ -4982,10 +4985,10 @@ def main() -> None:
             ctypes.windll.user32.SetProcessDPIAware()
         except Exception:
             pass
-    if os.environ.get("MRSTAR_BLE_TRACE"):
+    if os.environ.get("GLOWDECK_BLE_TRACE"):
         try:
-            import mrstar as _mrstar
-            _mrstar.izleme_baslat(ROOT / "ble-writes.log")
+            import strip as _strip
+            _strip.izleme_baslat(ROOT / "ble-writes.log")
         except Exception:
             pass
     _mutex = _tek_ornek_mutex()

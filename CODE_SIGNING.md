@@ -3,7 +3,7 @@
 **Free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).**
 
 This policy applies to official Windows releases of **GlowDeck** from the
-public repository [`omegaxls/mrstar-led`](https://github.com/omegaxls/mrstar-led).
+public repository [`omegaxls/glowdeck`](https://github.com/omegaxls/glowdeck).
 The project is applying for free code signing through the SignPath Foundation
 open-source programme. Until onboarding is complete and the production
 certificate is active, releases are unsigned and Windows SmartScreen may show
@@ -75,7 +75,7 @@ changed; it does not replace antivirus or safe-download habits.
 
 GlowDeck is a local desktop utility for controlling LED lights:
 
-- It talks to the MR Star BLE strip over Bluetooth Low Energy, to OpenRGB on
+- It talks to the BLE LED strip over Bluetooth Low Energy, to OpenRGB on
   `127.0.0.1` (local TCP port 6742; OpenRGB is not bundled), and to supported
   keyboard/mouse HID devices.
 - It may start `OpenRGB.exe` if the user configured its path in
@@ -94,6 +94,6 @@ GlowDeck is a local desktop utility for controlling LED lights:
 If you find a file carrying this project's signature that does not come from
 this repository, or a security issue in the project, please open a private
 security advisory at
-<https://github.com/omegaxls/mrstar-led/security/advisories/new> (or a GitHub
+<https://github.com/omegaxls/glowdeck/security/advisories/new> (or a GitHub
 issue if advisories are unavailable) and report misuse to the SignPath
 Foundation at <support@signpath.io>.

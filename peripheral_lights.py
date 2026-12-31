@@ -179,7 +179,7 @@ class KlavyeIsik(threading.Thread):
     MIN_ARALIK = 0.08          # saniyede en fazla ~12 yazım (ara kareler birleşir)
 
     def __init__(self, log_cb=None, baslangic: dict | None = None):
-        super().__init__(daemon=True, name="mrstar-klavye")
+        super().__init__(daemon=True, name="glowdeck-klavye")
         self._log = log_cb or (lambda m: None)
         self._kilit = threading.Lock()
         self._uyan = threading.Event()
@@ -415,7 +415,7 @@ class FareIsik(threading.Thread):
     ESIK = FARE_ESIK
 
     def __init__(self, log_cb=None, baslangic: dict | None = None, yedek_yolu: Path | None = None):
-        super().__init__(daemon=True, name="mrstar-fare")
+        super().__init__(daemon=True, name="glowdeck-fare")
         self._log = log_cb or (lambda m: None)
         self._kilit = threading.Lock()
         self._uyan = threading.Event()

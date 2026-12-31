@@ -1,9 +1,9 @@
-"""Ekrana / sese göre GlowDeck ambiyans (MR Star LED şerit, BLE).
+"""Ekrana / sese göre GlowDeck ambiyans (BLE LED şerit).
 
 Ekranı yakalar (ya da müzik modunda PC sesini dinler), rengi hesaplar ve şeride
 HSV olarak yollar.
 
-Modlar: pencere (varsayılan), oyun, film, muzik, dune, ortalama, baskin, kenar.
+Modlar: window (varsayılan), game, movie, music, dune, average, dominant, edge.
 Çalıştırma: .venv\\Scripts\\python.exe ambience.py [--mod ...]
 Durdurma: tepsi simgesi -> Çıkış, ya da stop.bat (arka planda).
 """
@@ -25,8 +25,9 @@ from pathlib import Path
 import mss
 from PIL import Image
 
-from mrstar import MrStar
+from strip import Strip
 from languages import T, baslat as _dil_baslat
+from settings_schema import ESKI_MODLAR, ayar_duzelt, mod_duzelt
 
 # PyInstaller ile paketlendiğinde dosyalar exe'nin yanında tutulur
 if getattr(sys, "frozen", False):
@@ -37,53 +38,53 @@ AYAR_DOSYA = ROOT / "settings.json"
 PID_DOSYA = ROOT / "ambience.pid"
 HATA_DOSYA = ROOT / "ambience.log"
 
-MODLAR = ("pencere", "oyun", "film", "muzik", "dune", "ortalama", "baskin", "kenar")
+MODLAR = ("window", "game", "movie", "music", "dune", "average", "dominant", "edge")
 
 VARSAYILAN = {
     "mac": "",                # boşsa GATT--DEMO adlı şerit taranır; ör. "E4:98:BB:CC:FE:28"
-    "mod": "pencere",         # pencere | oyun | film | muzik | dune | ortalama | baskin | kenar
+    "mode": "window",         # window | game | movie | music | dune | average | dominant | edge
     "monitor": 1,             # 1 = ana ekran, 2 = ikinci ekran, 0 = tüm ekranlar
     "fps": 60,
-    "fps_oyun": 60,           # oyun modu için fps (1-60)
-    "parlaklik": 100,         # cihaz parlaklık tavanı (0-100, tüm modlar)
-    "tam_parlaklik": True,    # True: her zaman tavan parlaklık (kısılma yok); False: sahne/parlaklık oranına göre
-    "doygunluk": 1.6,         # renk canlılığı çarpanı
-    "yumusatma": 0.45,        # 0..1; küçük = daha yumuşak geçiş
-    "min_parlaklik": 4,       # en düşük parlaklık (%)
-    "esik": 4,                # bu kadar değişimden küçükse BLE yazılmaz (0-255)
-    "cikista_kapat": False,
-    "yeniden_baglan_sn": 3,
-    "otomatik_baslat_mod": "pencere",  # arka planda otomatik başlarken kullanılacak mod
-    "kilitte_kapat": True,    # ekran kilitlenince şeridi kapat, açılınca geri aç
-    "muzik_kaynak": "loopback",  # loopback = PC'nin çalan sesi, girdi = mikrofon
-    "muzik_girdi": "",        # girdi modunda aygıt adı parçası ("" = varsayılan mikrofon)
+    "fps_game": 60,           # oyun modu için fps (1-60)
+    "brightness": 100,        # cihaz parlaklık tavanı (0-100, tüm modlar)
+    "full_brightness": True,  # True: her zaman tavan parlaklık (kısılma yok); False: sahne/parlaklık oranına göre
+    "saturation": 1.6,        # renk canlılığı çarpanı
+    "smoothing": 0.45,        # 0..1; küçük = daha yumuşak geçiş
+    "min_brightness": 4,      # en düşük parlaklık (%)
+    "threshold": 4,           # bu kadar değişimden küçükse BLE yazılmaz (0-255)
+    "turn_off_on_exit": False,
+    "reconnect_seconds": 3,
+    "autostart_mode": "window",  # arka planda otomatik başlarken kullanılacak mod
+    "turn_off_on_lock": True,    # ekran kilitlenince şeridi kapat, açılınca geri aç
+    "music_source": "loopback",  # loopback = PC'nin çalan sesi, input = mikrofon
+    "music_input": "",        # girdi modunda aygıt adı parçası ("" = varsayılan mikrofon)
 }
 
 # Mod profilleri: CLI/ayar ile verilenlerin üzerine yazılır (parlaklık tavanı hariç)
 OYUN_PROFIL = {
-    "doygunluk": 1.8,
-    "yumusatma": 0.8,
-    "esik": 2,
-    "min_parlaklik": 5,
+    "saturation": 1.8,
+    "smoothing": 0.8,
+    "threshold": 2,
+    "min_brightness": 5,
 }
 FILM_PROFIL = {
-    "doygunluk": 1.6,
-    "yumusatma": 0.25,
-    "esik": 2,
-    "min_parlaklik": 6,
+    "saturation": 1.6,
+    "smoothing": 0.25,
+    "threshold": 2,
+    "min_brightness": 6,
 }
 MUZIK_PROFIL = {
-    "doygunluk": 1.8,
-    "yumusatma": 0.55,
-    "esik": 2,
-    "min_parlaklik": 2,
+    "saturation": 1.8,
+    "smoothing": 0.55,
+    "threshold": 2,
+    "min_brightness": 2,
 }
 DUNE_PROFIL = {
-    "doygunluk": 1.35,
-    "yumusatma": 0.22,
-    "esik": 2,
-    "min_parlaklik": 22,       # gece fazında bile sönük kor parıltısı kalsın
-    "tam_parlaklik": False,    # parlaklık paletin değerine göre nefes alır (22–100%)
+    "saturation": 1.35,
+    "smoothing": 0.22,
+    "threshold": 2,
+    "min_brightness": 22,       # gece fazında bile sönük kor parıltısı kalsın
+    "full_brightness": False,   # parlaklık paletin değerine göre nefes alır (22–100%)
 }
 
 # Tepsi (tray.py) ile ana döngü arasında paylaşılan kontrol bloğu
@@ -189,7 +190,12 @@ def ayar_yukle() -> dict:
     ayar = dict(VARSAYILAN)
     if AYAR_DOSYA.exists():
         try:
-            ayar.update(json.loads(AYAR_DOSYA.read_text(encoding="utf-8")))
+            ham = json.loads(AYAR_DOSYA.read_text(encoding="utf-8"))
+            duzeltilmis = ayar_duzelt(ham)
+            ayar.update(duzeltilmis)
+            if isinstance(ham, dict) and duzeltilmis != ham:
+                # Eski Türkçe anahtar/mod adları İngilizce karşılıklarına taşındı; dosyayı güncelle.
+                AYAR_DOSYA.write_text(json.dumps(ayar, indent=4, ensure_ascii=False), encoding="utf-8")
         except Exception as e:
             log_yaz(f"settings.json okunamadi, varsayilanlar kullaniliyor: {e}")
     else:
@@ -199,17 +205,17 @@ def ayar_yukle() -> dict:
 
 def etkin_ayar(a: dict) -> dict:
     """Seçili moda göre profil değerlerini uygulanmış ayar kopyası."""
-    e = dict(a)
-    m = e.get("mod") or "pencere"
+    e = ayar_duzelt(a)
+    m = e.get("mode") or "window"
     if m not in MODLAR:
-        m = "pencere"
-    e["mod"] = m
-    if m == "oyun":
+        m = "window"
+    e["mode"] = m
+    if m == "game":
         e.update(OYUN_PROFIL)
-        e["fps"] = int(e.get("fps_oyun", e.get("fps", 60)))
-    elif m == "film":
+        e["fps"] = int(e.get("fps_game", e.get("fps", 60)))
+    elif m == "movie":
         e.update(FILM_PROFIL)
-    elif m == "muzik":
+    elif m == "music":
         e.update(MUZIK_PROFIL)
     elif m == "dune":
         e.update(DUNE_PROFIL)
@@ -220,24 +226,24 @@ def etkin_ayar(a: dict) -> dict:
 def _calisma_ayarlari(e: dict) -> dict:
     fps = max(1, min(60, int(e["fps"])))
     return {
-        "mod": e["mod"],
+        "mod": e["mode"],
         "fps": fps,
         "periyot": 1.0 / fps,
-        "alpha": max(0.05, min(1.0, float(e["yumusatma"]))),
-        "esik": float(e["esik"]),
-        "doygunluk": float(e["doygunluk"]),
-        "min_par": max(1, int(e["min_parlaklik"])),
-        "tam_par": bool(e.get("tam_parlaklik", True)),
-        "tavan": max(1, min(100, int(e["parlaklik"]))),
-        "kilitte_kapat": bool(e.get("kilitte_kapat", True)),
-        "pencere_takip": e["mod"] in ("pencere", "oyun"),
-        "oyun": e["mod"] == "oyun",
-        "film": e["mod"] == "film",
-        "muzik": e["mod"] == "muzik",
-        "yeniden_sn": float(e.get("yeniden_baglan_sn", 3)),
+        "alpha": max(0.05, min(1.0, float(e["smoothing"]))),
+        "esik": float(e["threshold"]),
+        "doygunluk": float(e["saturation"]),
+        "min_par": max(1, int(e["min_brightness"])),
+        "tam_par": bool(e.get("full_brightness", True)),
+        "tavan": max(1, min(100, int(e["brightness"]))),
+        "kilitte_kapat": bool(e.get("turn_off_on_lock", True)),
+        "pencere_takip": e["mode"] in ("window", "game"),
+        "oyun": e["mode"] == "game",
+        "film": e["mode"] == "movie",
+        "muzik": e["mode"] == "music",
+        "yeniden_sn": float(e.get("reconnect_seconds", 3)),
         "monitor": int(e.get("monitor", 1) or 0),
-        "muzik_kaynak": str(e.get("muzik_kaynak", "loopback") or "loopback"),
-        "muzik_girdi": str(e.get("muzik_girdi", "") or ""),
+        "muzik_kaynak": str(e.get("music_source", "loopback") or "loopback"),
+        "muzik_girdi": str(e.get("music_input", "") or ""),
     }
 
 
@@ -337,7 +343,7 @@ def dune_renk(pix: bytes, w: int, h: int, t: float = 0.0) -> tuple[int, int, int
     - sıcak ekran    → baharat kehribarına hafif itki.
 
     Palet daireseldir; sıçrama olmaz. Parlaklık DUNE_PROFIL'deki
-    `tam_parlaklik=False` sayesinde renk değeriyle birlikte nefes alır.
+    `full_brightness=False` sayesinde renk değeriyle birlikte nefes alır.
     """
     r, g, b = _ortalama(pix)
     lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
@@ -350,20 +356,21 @@ def dune_renk(pix: bytes, w: int, h: int, t: float = 0.0) -> tuple[int, int, int
 def renk_hesapla(pix: bytes, w: int, h: int, mod: str,
                  t: float | None = None) -> tuple[int, int, int]:
     """pix: RGB bytes (w*h*3). t: dune modu animasyon zamanı (sn)."""
+    mod = ESKI_MODLAR.get(str(mod or "").strip().lower(), str(mod or "").strip().lower())
     if mod == "dune":
         return dune_renk(pix, w, h, time.perf_counter() if t is None else t)
 
-    if mod in ("baskin", "oyun", "pencere"):
+    if mod in ("dominant", "game", "window"):
         # alan baskınlığı: en çok piksel kaplayan canlı renk
         # (oyun/pencere modunda görüntü ön plan penceresiyle sınırlıdır)
         d = _baskin_renk(pix)
         return d if d is not None else _ortalama(pix)
 
-    if mod == "kenar":
+    if mod == "edge":
         e = _kenar_renk(pix, w, h)
         return e if e is not None else _ortalama(pix)
 
-    if mod == "film":
+    if mod == "movie":
         # film: kenar (siyah barlar/gri atlanır) + baskın renk harmanı
         dom = _baskin_renk(pix)
         ken = _kenar_renk(pix, w, h, koyu_gri_atla=True)
@@ -720,7 +727,7 @@ async def calis(ayar: dict) -> None:
     dongu_loop = asyncio.get_running_loop()
     UYKU.update({"uykuda": False, "uyandi": False})
 
-    dev = MrStar(ayar.get("mac") or None)
+    dev = Strip(ayar.get("mac") or None)
     log_yaz(f"Baglaniyor: {dev.address or 'GATT--DEMO taraniyor'} ...")
     await dev.connect()
     log_yaz(f"Baglandi: {dev.address}")
@@ -731,7 +738,7 @@ async def calis(ayar: dict) -> None:
 
     def mod_baslat(m: str) -> None:
         nonlocal yak, muzik
-        if m == "muzik":
+        if m == "music":
             from music import MuzikDinleyici
             if muzik is not None:
                 muzik.durdur()
@@ -742,7 +749,7 @@ async def calis(ayar: dict) -> None:
                 doygunluk=C["doygunluk"], log=log_yaz,
             )
             muzik.basla()
-            log_yaz(f"Mod: muzik  fps={C['fps']}  kaynak={C['muzik_kaynak']}")
+            log_yaz(f"Mod: music  fps={C['fps']}  kaynak={C['muzik_kaynak']}")
         else:
             if muzik is not None:
                 muzik.durdur()
@@ -842,7 +849,7 @@ async def calis(ayar: dict) -> None:
                         zorla_yaz = True
                         mod_baslat(C["mod"])
                     elif C["muzik"]:
-                        mod_baslat("muzik")  # tavan/doygunluk değişmiş olabilir
+                        mod_baslat("music")  # tavan/doygunluk değişmiş olabilir
                     if not led_kapali:
                         zorla_yaz = True
                         if C["tam_par"]:
@@ -880,7 +887,7 @@ async def calis(ayar: dict) -> None:
             if t0 - son_durum_yaz >= 0.5:
                 son_durum_yaz = t0
                 KONTROL["durum"] = {
-                    "mod": C["mod"], "fps": C["fps"], "kilitli": kilitli,
+                    "mode": C["mod"], "fps": C["fps"], "kilitli": kilitli,
                     "duraklat": duraklat, "kapali": led_kapali, "bagli": dev.connected,
                     "takip": takip_adi,
                 }
@@ -1009,7 +1016,7 @@ async def calis(ayar: dict) -> None:
         except Exception:
             pass
         try:
-            if ayar.get("cikista_kapat") or KONTROL.get("cikis"):
+            if ayar.get("turn_off_on_exit") or KONTROL.get("cikis"):
                 await dev._write(_kapatma_cercevesi())
             await dev.disconnect()
         except Exception:
@@ -1021,8 +1028,15 @@ def main() -> None:
         _dil_baslat(ROOT, sys.argv[1:])
     except Exception:
         pass
+    def _mod_arg(deger: str) -> str:
+        m = mod_duzelt(deger, "")
+        if m not in MODLAR:
+            raise argparse.ArgumentTypeError(
+                f"geçersiz mod: {deger} (geçerli: {', '.join(MODLAR)})")
+        return m
+
     p = argparse.ArgumentParser(description="GlowDeck ekran ambiyansı")
-    p.add_argument("--mod", choices=list(MODLAR))
+    p.add_argument("--mod", type=_mod_arg, help="ambiyans modu: " + ", ".join(MODLAR))
     p.add_argument("--fps", type=int)
     p.add_argument("--monitor", type=int)
     p.add_argument("--mac")
@@ -1033,14 +1047,14 @@ def main() -> None:
     args = p.parse_args()
 
     ayar = ayar_yukle()
-    for k in ("mod", "monitor", "mac"):
-        v = getattr(args, k)
+    for k in ("mode", "monitor", "mac"):
+        v = getattr(args, "mod" if k == "mode" else k)
         if v is not None:
             ayar[k] = v
     if args.fps is not None:
         ayar["fps"] = args.fps
-        if ayar.get("mod") == "oyun":
-            ayar["fps_oyun"] = args.fps
+        if ayar.get("mode") == "game":
+            ayar["fps_game"] = args.fps
     if args.sure:
         ayar["_sure"] = args.sure
     if args.istatistik:

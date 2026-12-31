@@ -4,13 +4,16 @@ $exe = Join-Path $proje 'GlowDeck.exe'
 $vbs = Join-Path $proje 'start-hidden.vbs'
 $gorev = 'GlowDeckAmbiyans'
 
-# settings.json icindeki otomatik_baslat_mod (yoksa pencere)
-$mod = 'pencere'
+# settings.json icindeki autostart_mode (yoksa window)
+$mod = 'window'
 $ayarYolu = Join-Path $proje 'settings.json'
 if (Test-Path $ayarYolu) {
     try {
         $j = Get-Content $ayarYolu -Raw -Encoding UTF8 | ConvertFrom-Json
-        if ($j.otomatik_baslat_mod) { $mod = [string]$j.otomatik_baslat_mod }
+        if ($j.autostart_mode) { $mod = [string]$j.autostart_mode }
+        elseif ($j.otomatik_baslat_mod) { $mod = [string]$j.otomatik_baslat_mod }
+        $eski = @{ pencere = 'window'; oyun = 'game'; film = 'movie'; muzik = 'music'; ortalama = 'average'; baskin = 'dominant'; kenar = 'edge' }
+        if ($eski.ContainsKey($mod)) { $mod = $eski[$mod] }
     } catch {}
 }
 

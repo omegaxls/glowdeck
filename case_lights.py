@@ -445,7 +445,7 @@ class KasaIsik(threading.Thread):
     """
 
     def __init__(self, log_cb=None, baslangic: dict | None = None):
-        super().__init__(daemon=True, name="mrstar-kasa")
+        super().__init__(daemon=True, name="glowdeck-kasa")
         self._log = log_cb or (lambda m: None)
         self._kilit = threading.Lock()
         self._uyan = threading.Event()

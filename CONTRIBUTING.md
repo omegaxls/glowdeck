@@ -19,7 +19,7 @@ Thanks for your interest in GlowDeck! Every contribution is welcome:
 ### Code
 - Dev setup: Python 3.12 + `.venv` (see the README "Run from source" section).
 - Before submitting:
-  `.venv\Scripts\python.exe -m py_compile control.py case_lights.py languages.py themes.py ambience.py music.py tray.py hotkeys.py updater.py mrstar.py`
+  `.venv\Scripts\python.exe -m py_compile control.py case_lights.py languages.py themes.py ambience.py music.py tray.py hotkeys.py updater.py strip.py strip_cli.py`
   and try the app from both Python and the built exe.
 - Keep UI strings bilingual: `T("Türkçe", "English")` (see `languages.py`).
 - File names and code identifiers are English; Turkish aliases are kept only for compatibility.
@@ -42,7 +42,7 @@ GlowDeck'e ilgi gösterdiğin için teşekkürler! Katkıların için özel bir 
 ### Kod
 - Geliştirme ortamı: Python 3.12 + `.venv` (bkz. README "Kaynak koddan çalıştırma").
 - Göndermeden önce:
-  `.venv\Scripts\python.exe -m py_compile control.py case_lights.py languages.py themes.py ambience.py music.py tray.py hotkeys.py updater.py mrstar.py`
+  `.venv\Scripts\python.exe -m py_compile control.py case_lights.py languages.py themes.py ambience.py music.py tray.py hotkeys.py updater.py strip.py strip_cli.py`
   ve mümkünse uygulamayı hem Python'dan hem derlenmiş exe'den açıp dene.
 - Arayüz metinleri iki dilli olmalı: `T("Türkçe", "English")` (bkz. `languages.py`).
 - Dosya adları ve kod tanımlayıcıları İngilizcedir; Türkçe adlar yalnızca uyumluluk için korunur.

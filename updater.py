@@ -10,7 +10,7 @@ import re
 import urllib.request
 
 SURUM = "1.2.0"
-REPO = "omegaxls/mrstar-led"
+REPO = "omegaxls/glowdeck"
 SURUM_SAYFASI = f"https://github.com/{REPO}/releases/latest"
 API_ADRESI = f"https://api.github.com/repos/{REPO}/releases/latest"
 

@@ -41,7 +41,7 @@ class GlobalHotkeys(threading.Thread):
     """Kendi mesaj döngüsünde WM_HOTKEY bekleyen hafif iş parçacığı."""
 
     def __init__(self, tanimlar: list[tuple[str, int, int]], callback=None, log_cb=None):
-        super().__init__(daemon=True, name="mrstar-kisayol")
+        super().__init__(daemon=True, name="glowdeck-kisayol")
         self.tanimlar = list(tanimlar)  # [(ad, modifiers, vk)]
         self._cb = callback
         self._log = log_cb or (lambda _m: None)

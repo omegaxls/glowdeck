@@ -5,7 +5,7 @@
 
 **English** · [Türkçe](README.tr.md)
 
-**GlowDeck** is a standalone Windows app that controls the **MR Star BLE LED strip**
+**GlowDeck** is a standalone Windows app that controls a **BLE LED strip**
 (advertised as `GATT--DEMO`, e.g. `E4:98:BB:CC:FE:28`) together with your **OpenRGB case lights**
 (tested with ASRock Monster Semruk Z790, 256 LEDs) and syncs the lights of a supported **keyboard**
 (AJAZZ AK820 Pro, 2.4 GHz dongle or wired) and **mouse** (Pusat Ghost Pro Wireless). One dark,
@@ -105,7 +105,7 @@ State is stored in `control-settings.json` and the log in `control.log` (next to
 - **The name stays GlowDeck** — app, exe (`GlowDeck.exe`), installer
   (`GlowDeckSetup-1.2.0.exe`), scheduled task (`GlowDeckAmbiyans`), window/tray titles and file names
   are **GlowDeck**; data files (`control-settings.json`, `settings.json`) are kept; uninstall also
-  removes the legacy `MrStarAmbiyans` task.
+  removes the `GlowDeckAmbiyans` scheduled task.
 - **More compact UI** — on 1920x1080 and similar screens the window is automatically scaled to at
   most ~80% of the work area height; card spacing is tighter and long explanations moved into
   tooltips; when the monitor layout/resolution changes (`WM_DISPLAYCHANGE`) the UI is re-fitted.
@@ -189,11 +189,11 @@ The ambience process can also run on its own (the control app starts it with
   average, dominant, edge — saved to `settings.json` and applied instantly), **Pause lights**,
   **Brightness cap ▸** (25/50/75/100%), **Settings…** (sliders panel: mode, fps, brightness,
   saturation, smoothing, threshold, minimum brightness, flags, music source), **Exit**.
-- **Desktop helpers:** `start.bat` (hidden, tray icon), `game.bat` (`--mod oyun`),
+- **Desktop helpers:** `start.bat` (hidden, tray icon), `game.bat` (`--mod game`),
   `stop.bat`, `autostart.bat` (creates the `GlowDeckAmbiyans` scheduled task, starts 20 s after logon
-  with `otomatik_baslat_mod`), `autostart-remove.bat`, `GlowDeck.bat`.
+  with `autostart_mode`), `autostart-remove.bat`, `GlowDeck.bat`.
 - **Lock / shutdown / sleep:** on screen lock the strip is turned off and restored when unlocked
-  (`settings.json` → `kilitte_kapat: true`); on shutdown/logoff and before sleep the strip is
+  (`settings.json` → `turn_off_on_lock: true`); on shutdown/logoff and before sleep the strip is
   turned off, and on resume the connection and last color are refreshed.
 - **Power command note:** this strip does not come back from `power off`; everything "off" is
   brightness 1/1000 (`0x0001`). Brightness scale is 0–1000 (`100% = 1000 = 0x03E8`).
@@ -203,28 +203,29 @@ The ambience process can also run on its own (the control app starts it with
 | Key | Meaning |
 |---|---|
 | `mac` | device address (empty → scan for `GATT--DEMO`; the app also falls back to scanning if the stored address no longer answers) |
-| `mod` | `pencere` / `oyun` / `film` / `muzik` / `dune` / `ortalama` / `baskin` / `kenar` (default `pencere`) |
+| `mode` | `window` / `game` / `movie` / `music` / `dune` / `average` / `dominant` / `edge` (default `window`) |
 | `monitor` | 1 = primary, 2 = second, 0 = all screens |
-| `fps` / `fps_oyun` | updates per second for screen modes (1–60, default 60) |
-| `parlaklik` | brightness cap 0–100 (default 100) |
-| `tam_parlaklik` | `true`: always use the cap in screen modes; `false`: dim with scene brightness |
-| `doygunluk` | color vividness multiplier (1.0–2.0) |
-| `yumusatma` | 0.1–1.0; smaller = softer transitions |
-| `min_parlaklik`, `esik` | minimum brightness (%) and BLE write threshold |
-| `cikista_kapat`, `kilitte_kapat` | turn off on exit / while locked |
-| `muzik_kaynak` | `loopback` = system audio (default), `girdi` = microphone |
-| `muzik_girdi` | input device name fragment (empty = default mic) |
-| `otomatik_baslat_mod` | mode used by the autostart task |
+| `fps` / `fps_game` | updates per second for screen modes (1–60, default 60) |
+| `brightness` | brightness cap 0–100 (default 100) |
+| `full_brightness` | `true`: always use the cap in screen modes; `false`: dim with scene brightness |
+| `saturation` | color vividness multiplier (1.0–2.0) |
+| `smoothing` | 0.1–1.0; smaller = softer transitions |
+| `min_brightness`, `threshold` | minimum brightness (%) and BLE write threshold |
+| `turn_off_on_exit`, `turn_off_on_lock` | turn off on exit / while locked |
+| `music_source` | `loopback` = system audio (default), `input` = microphone |
+| `music_input` | input device name fragment (empty = default mic) |
+| `autostart_mode` | mode used by the autostart task |
+| `reconnect_seconds` | seconds between BLE reconnect attempts (default 3) |
 | `openrgb_exe` | optional full path to `OpenRGB.exe` for case lights |
 
 ### Ambience modes
 
-- `pencere` — dominant vivid color of the **foreground window** (desktop excluded; falls back to
+- `window` — dominant vivid color of the **foreground window** (desktop excluded; falls back to
   full screen on the desktop). Followed source is shown in the tray status and `ambience.log`.
-- `oyun` — same window-dominant color, faster reaction and more vivid tone.
-- `film` — **outer 18% edge + dominant color blend**; black bars and gray pixels on the edge are
+- `game` — same window-dominant color, faster reaction and more vivid tone.
+- `movie` — **outer 18% edge + dominant color blend**; black bars and gray pixels on the edge are
   ignored, black scenes keep the last color; smooth full-screen tracking.
-- `muzik` — reacts to **audio**, not the screen: bass (25–250 Hz) red-orange, mids (250–2000 Hz)
+- `music` — reacts to **audio**, not the screen: bass (25–250 Hz) red-orange, mids (250–2000 Hz)
   green, treble (2–10 kHz) blue-purple; brightness rises with volume, short beat flash on bass;
   silence keeps the last color at minimum brightness. Source: system audio (WASAPI loopback) or mic.
 - `dune` — slowly cycles the same **warm-only** Arrakis palette as the Dune theme over a 64 s
@@ -232,14 +233,14 @@ The ambience process can also run on its own (the control app starts it with
   (hue ~41°) → golden sand (255,197,60) → afternoon copper → sunset crimson. No blue/navy and no
   white. Screen average brightness nudges the phase (bright screens stay near amber/golden sand,
   dark screens near ember/crimson); brightness breathes between 22% and 100% with the palette
-  (`DUNE_PROFIL`: saturation 1.35, `tam_parlaklik=False`, `min_parlaklik=22`).
-- `ortalama` — average color of the whole screen.
-- `baskin` — most dominant vivid color on the whole screen.
-- `kenar` — outer 18% edge of the whole screen.
+  (`DUNE_PROFIL`: saturation 1.35, `full_brightness=False`, `min_brightness=22`).
+- `average` — average color of the whole screen.
+- `dominant` — most dominant vivid color on the whole screen.
+- `edge` — outer 18% edge of the whole screen.
 
-Profile note: `oyun`, `film`, `muzik` and `dune` override `doygunluk` / `yumusatma` / `esik` /
-`min_parlaklik` with their own profile (`dune` also sets `tam_parlaklik=False` so brightness
-breathes); the `parlaklik` cap always applies.
+Profile note: `game`, `movie`, `music` and `dune` override `saturation` / `smoothing` / `threshold` /
+`min_brightness` with their own profile (`dune` also sets `full_brightness=False` so brightness
+breathes); the `brightness` cap always applies.
 
 ### Performance notes
 
@@ -278,9 +279,9 @@ breathes); the `parlaklik` cap always applies.
   (build/copy the exe first; script: `installer\GlowDeckSetup.iss`, languages: `installer\lang_tr.txt`,
   `installer\lang_en.txt`). Signed releases are built by GitHub Actions on a `v1.2.0` tag; see
   `CODE_SIGNING.md` for SignPath setup.
-- Ambience standalone: `.venv\Scripts\python.exe ambience.py --mod oyun`
+- Ambience standalone: `.venv\Scripts\python.exe ambience.py --mod game`
   (test: `--sure 10 --istatistik --tepsi-yok`)
-- Single-color / protocol test: `.venv\Scripts\python.exe mrstar_cli.py kirmizi`
+- Single-color / protocol test: `.venv\Scripts\python.exe strip_cli.py kirmizi`
   (also `mavi`, `yesil`, `beyaz`, `off`, `on`, `color 255 40 0`, `brightness 100`, `mode water`, `speed 60`)
 
 ## Files
@@ -299,7 +300,7 @@ breathes); the `parlaklik` cap always applies.
 - `ambience.py` — ambience main loop, modes, screen capture, lock/sleep, tray
 - `music.py` — music mode audio analysis (loopback / microphone), smoothed color & brightness
 - `tray.py` — ambience tray icon + tkinter settings panel
-- `mrstar.py` / `mrstar_cli.py` / `scan.py` — BLE protocol, CLI and device scan helper
+- `strip.py` / `strip_cli.py` / `scan.py` — BLE protocol, CLI and device scan helper
 - `settings.default.json` — clean ambience defaults (copied to `settings.json` on install);
   local `settings.json`, `control-settings.json` and `control.log` are created at runtime and
   git-ignored
@@ -315,7 +316,7 @@ breathes); the `parlaklik` cap always applies.
 
 This project was developed together with **OpenCode** (an AI coding agent) using the
 **DeepSeek V4.1 Flash 1214** model. Most of the code, tests, UI and documentation were produced by
-this model and verified step by step on real hardware (MR Star LED strip + ASRock Monster Semruk
+this model and verified step by step on real hardware (BLE LED strip + ASRock Monster Semruk
 Z790 case lights + AJAZZ AK820 Pro keyboard + Pusat Ghost Pro Wireless mouse).
 
 ## Support
