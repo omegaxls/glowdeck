@@ -12,7 +12,7 @@ Klavye (AJAZZ AK820 Pro):
     feature report; BEGIN(18), LIGHTING(13), veri, COMMIT(02). SAVE(F0)
     gönderilmez; böylece canlı senkronda flash'a sürekli yazılmaz.
 
-Fare (Pusat Ghost Pro, CompX 3554:F512):
+Fare (Pusat Ghost Pro, CompX 3554:F512/F511):
   - usage page FF02, usage 0002: 17 baytlık paket
     [08][cmd][00][addr hi][addr lo][len][veri 10][checksum].
   - 0xA0 LED çubuğu: [mode=03][r][g][b][speed][brightness][ck]; 0xA7 enable.
@@ -74,6 +74,8 @@ KABLO_BEKLEME = 0.035      # resmi sürücü komut öncesi/sonrası 35 ms bekler
 # --- fare kimlikleri / sabitleri ---------------------------------------------
 FARE_VID = 0x3554
 FARE_PID = 0xF512
+# Aynı CompX protokolünü kullanan iki ürün kimliği: F512 ve F511 (bağlantı/firmware moduna göre değişir)
+FARE_PIDLER = (0xF512, 0xF511)
 FARE_UP = 0xFF02
 FARE_US = 0x0002
 
@@ -414,7 +416,7 @@ class KlavyeIsik(threading.Thread):
 # --- fare sürücüsü ------------------------------------------------------------
 
 class FareIsik(threading.Thread):
-    """Pusat Ghost Pro LED çubuğunu şeridin rengine eşler (CompX HID, 3554:F512)."""
+    """Pusat Ghost Pro LED çubuğunu şeridin rengine eşler (CompX HID, 3554:F512/F511)."""
 
     MIN_ARALIK = FARE_MIN_ARALIK
     ESIK = FARE_ESIK
@@ -500,10 +502,10 @@ class FareIsik(threading.Thread):
             liste = hid.enumerate()
         except Exception:
             return None
-        aday = [d for d in liste if d.get("vendor_id") == FARE_VID and d.get("product_id") == FARE_PID
+        aday = [d for d in liste if d.get("vendor_id") == FARE_VID and d.get("product_id") in FARE_PIDLER
                 and d.get("usage_page") == FARE_UP and d.get("usage") == FARE_US]
         if not aday:
-            aday = [d for d in liste if d.get("vendor_id") == FARE_VID and d.get("product_id") == FARE_PID
+            aday = [d for d in liste if d.get("vendor_id") == FARE_VID and d.get("product_id") in FARE_PIDLER
                     and d.get("usage_page") == FARE_UP]
         for d in aday[:1]:
             dev = hid.device()

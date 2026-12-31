@@ -43,7 +43,7 @@ switch between **Turkish / English** at runtime from the header.
   Fusion, ASRock Polychrome, Corsair, NZXT, ...).
 - **Keyboard & mouse lights:** synchronizes the **AJAZZ AK820 Pro** (2.4 GHz dongle `0C45:FDFD`,
   usage page `FF60`, interface 3; wired `0C45:8009/800A` fallback) and the **Pusat Ghost Pro
-  Wireless** (CompX `3554:F512`) with the live strip color — solid color mode, same RGB, original
+  Wireless** (CompX `3554:F512` / `3554:F511`) with the live strip color — solid color mode, same RGB, original
   brightness/speed, no flash writes (the mouse LED frame is throttled to one update per 3 s and only
   when the color changes by more than 12 RGB; the mouse's original LED bytes are saved to
   `peripheral-backup.json`). The Lights card shows **Keyboard + Mouse · Connected** and has

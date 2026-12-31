@@ -5140,7 +5140,8 @@ def _cihazlari_yazdir() -> None:
         for ad, vid, pid in (("AJAZZ AK820 Pro (2.4G)", 0x0C45, 0xFDFD),
                              ("AJAZZ AK820 Pro (kablo)", 0x0C45, 0x8009),
                              ("AJAZZ AK820 Pro (kablo)", 0x0C45, 0x800A),
-                             ("Pusat Ghost Pro", 0x3554, 0xF512)):
+                             ("Pusat Ghost Pro", 0x3554, 0xF512),
+                             ("Pusat Ghost Pro", 0x3554, 0xF511)):
             if any(x.get("vendor_id") == vid and x.get("product_id") == pid for x in liste):
                 print(f"HID: {ad} — {vid:04X}:{pid:04X}", flush=True)
     except Exception as e:

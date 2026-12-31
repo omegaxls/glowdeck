@@ -45,7 +45,7 @@ arasında anında geçebilirsin.
   Mystic Light, Gigabyte RGB Fusion, ASRock Polychrome, Corsair, NZXT, ...).
 - **Klavye ve fare ışıkları:** **AJAZZ AK820 Pro** (2.4 GHz alıcı `0C45:FDFD`, kullanım sayfası
   `FF60`, arayüz 3; kablolu `0C45:8009/800A` yedeği) ve **Pusat Ghost Pro Wireless** (CompX
-  `3554:F512`) ışıklarını şeridin canlı rengiyle eşler — sabit renk modu, aynı RGB, cihazın kendi
+  `3554:F512` / `3554:F511`) ışıklarını şeridin canlı rengiyle eşler — sabit renk modu, aynı RGB, cihazın kendi
   parlaklık/hız değerleri, flash'a yazım yok (fare LED çerçevesi 3 saniyede en fazla bir kez ve
   renk 12 RGB'den fazla değişince gönderilir; farenin özgün LED baytları
   `peripheral-backup.json` dosyasına kaydedilir). Işık kartında **Klavye + Fare · Bağlı** satırı
