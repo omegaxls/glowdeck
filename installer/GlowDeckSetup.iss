@@ -11,9 +11,9 @@ AppName={#UygulamaAdi}
 AppVersion={#UygulamaSurum}
 AppVerName={#UygulamaAdi} {#UygulamaSurum}
 AppPublisher=omegaxls
-AppPublisherURL=https://github.com/omegaxls/mrstar-led
-AppSupportURL=https://github.com/omegaxls/mrstar-led/issues
-AppUpdatesURL=https://github.com/omegaxls/mrstar-led/releases
+AppPublisherURL=https://github.com/omegaxls/glowdeck
+AppSupportURL=https://github.com/omegaxls/glowdeck/issues
+AppUpdatesURL=https://github.com/omegaxls/glowdeck/releases
 DefaultDirName={autopf}\GlowDeck
 DefaultGroupName={cm:UygulamaAdi}
 DisableProgramGroupPage=yes
@@ -46,8 +46,8 @@ Name: "english"; MessagesFile: "compiler:Default.isl"
 [CustomMessages]
 turkish.UygulamaAdi=GlowDeck
 english.UygulamaAdi=GlowDeck
-turkish.UygulamaAciklama=MR Star LED seridi, kasa, klavye ve fare isiklarini tek panelde kontrol eder
-english.UygulamaAciklama=Control center for the MR Star LED strip, case, keyboard and mouse lights
+turkish.UygulamaAciklama=BLE LED seridi, kasa, klavye ve fare isiklarini tek panelde kontrol eder
+english.UygulamaAciklama=Control center for a BLE LED strip, case, keyboard and mouse lights
 turkish.EkGorevler=Ek gorevler:
 english.EkGorevler=Additional tasks:
 turkish.MasaustuKisayolu=Masaustu kisayolu olustur
@@ -80,7 +80,6 @@ Name: "{autodesktop}\{cm:UygulamaAdi}"; Filename: "{app}\{#UygulamaExe}"; Workin
 Filename: "{app}\{#UygulamaExe}"; Description: "{cm:BaslatAciklama}"; WorkingDir: "{app}"; Flags: nowait postinstall skipifsilent
 
 [UninstallRun]
-Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN MrStarAmbiyans /F"; Flags: runhidden; RunOnceId: "MrStarAmbiyansGorev"
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN GlowDeckAmbiyans /F"; Flags: runhidden; RunOnceId: "GlowDeckAmbiyansGorev"
 
 [UninstallDelete]
