@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="utf-8" ?>
+<!-- SignPath artifact configuration: one ZIP containing the app exe and the Inno Setup installer.
+     Both files are Authenticode-signed in a single signing request.
+     The "version" parameter is passed by .github/workflows/release.yml. -->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" default-value="1.2.0" />
+  </parameters>
+  <zip-file>
+    <pe-file path="GlowDeck.exe">
+      <authenticode-sign />
+    </pe-file>
+    <pe-file path="GlowDeckSetup-${version}.exe">
+      <authenticode-sign />
+    </pe-file>
+  </zip-file>
+</artifact-configuration>
