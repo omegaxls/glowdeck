@@ -26,6 +26,7 @@ import mss
 from PIL import Image
 
 from mrstar import MrStar
+from languages import T, baslat as _dil_baslat
 
 # PyInstaller ile paketlendiğinde dosyalar exe'nin yanında tutulur
 if getattr(sys, "frozen", False):
@@ -78,10 +79,11 @@ MUZIK_PROFIL = {
     "min_parlaklik": 2,
 }
 DUNE_PROFIL = {
-    "doygunluk": 1.25,
+    "doygunluk": 1.35,
     "yumusatma": 0.22,
     "esik": 2,
-    "min_parlaklik": 4,
+    "min_parlaklik": 22,       # gece fazında bile sönük kor parıltısı kalsın
+    "tam_parlaklik": False,    # parlaklık paletin değerine göre nefes alır (22–100%)
 }
 
 # Tepsi (tray.py) ile ana döngü arasında paylaşılan kontrol bloğu
@@ -93,6 +95,21 @@ KONTROL: dict = {
 }
 
 
+def _log_dondur(dosya: Path, en_buyuk: int = 1_000_000, yedek: int = 2) -> None:
+    """Log dosyası 1 MB'ı geçince .1, .2 ... olarak döndürür."""
+    try:
+        if not dosya.exists() or dosya.stat().st_size <= en_buyuk:
+            return
+        for i in range(yedek - 1, 0, -1):
+            eski = dosya.with_name(f"{dosya.name}.{i}")
+            yeni = dosya.with_name(f"{dosya.name}.{i + 1}")
+            if eski.exists():
+                os.replace(eski, yeni)
+        os.replace(dosya, dosya.with_name(dosya.name + ".1"))
+    except Exception:
+        pass
+
+
 def log_yaz(mesaj: str) -> None:
     """Konsol yoksa (pythonw) ambience.log'a yaz; varsa ekrana da bas."""
     satir = f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {mesaj}"
@@ -102,6 +119,7 @@ def log_yaz(mesaj: str) -> None:
         except Exception:
             pass
     try:
+        _log_dondur(HATA_DOSYA)
         with open(HATA_DOSYA, "a", encoding="utf-8") as f:
             f.write(satir + "\n")
     except Exception:
@@ -273,22 +291,34 @@ def _kenar_renk(pix: bytes, w: int, h: int, oran: float = 0.18,
     return tr // cnt, tg // cnt, tb // cnt
 
 
-# --- Dune ambiyansı (Arrakis kum paleti) ------------------------------------
+# --- Dune ambiyansı (Arrakis kum paleti, Dune temasıyla aynı sıcak dil) ------
+#
+# Dune teması gibi YALNIZCA sıcak tonlar (hue ~10-42°): gece çölü koyu kor →
+# kızıl kum → baharat kehribarı → gerçek amber → altın kum → gün batımı kızılı.
+# Palet daireseldir (son durak = ilk durak) ve beyaza kaçmaz: en açık durak
+# (255,197,60) altın kumdur (doygunluk >= 0.76). Mavi/lacivert yoktur; böylece
+# şeritte mor/pembe/beyaz ara renkler oluşmaz.
+DUNE_DONGU = 64.0  # tam tur (sn) — Dune teması 56 sn, ambiyans biraz daha yavaş
 
 DUNE_PALET = [
-    (0.00, (10, 18, 46)),     # gece çölü (derin lacivert)
-    (0.13, (24, 32, 58)),     # gece laciverti
-    (0.23, (66, 48, 36)),     # kum gölgesi (sıcak kahve-gri)
-    (0.34, (128, 54, 24)),    # kızıl kum
-    (0.48, (184, 74, 24)),    # baharat kehribarı
-    (0.64, (232, 134, 40)),   # kehribar
-    (0.82, (250, 188, 92)),   # altın kum
-    (1.00, (255, 230, 166)),  # güneşli kum
+    (0.00, (34, 11, 6)),      # gece çölü — koyu kor (hue ~11°)
+    (0.10, (74, 22, 9)),      # şafak öncesi koyu kızıl
+    (0.22, (120, 34, 12)),    # kızıl kum
+    (0.34, (166, 48, 14)),    # kızıl kum (sıcak)
+    (0.46, (206, 74, 16)),    # baharat kehribarı (hue ~18°)
+    (0.57, (238, 116, 12)),   # yanık kehribar / bakır (hue ~28°)
+    (0.67, (255, 150, 8)),    # koyu amber (hue ~35°)
+    (0.76, (255, 176, 0)),    # gerçek amber #FFB000 (hue ~41.4°, en iyi amber)
+    (0.83, (255, 197, 60)),   # altın kum (tepe; beyaz değil, doygunluk 0.76)
+    (0.90, (226, 124, 40)),   # ikindi bakırı / gün batımı
+    (0.96, (130, 36, 12)),    # gün batımı kızılı
+    (1.00, (34, 11, 6)),      # başa dönüş (gece çölü)
 ]
 
 
 def _dune_palet(p: float) -> tuple[int, int, int]:
-    p = max(0.0, min(1.0, p))
+    """Dairesel Dune paletinde p (0..1) konumunun rengi."""
+    p = p % 1.0
     for (p0, c0), (p1, c1) in zip(DUNE_PALET, DUNE_PALET[1:]):
         if p <= p1:
             k = 0.0 if p1 <= p0 else (p - p0) / (p1 - p0)
@@ -299,24 +329,22 @@ def _dune_palet(p: float) -> tuple[int, int, int]:
 
 
 def dune_renk(pix: bytes, w: int, h: int, t: float = 0.0) -> tuple[int, int, int]:
-    """Ekran parlaklığını Arrakis kum paletine çevirir: karanlık sahne gece
-    mavisi/moru, parlak sahne kehribar/altın kum. Zamanla hafif nefes alır."""
+    """Dune temasının sıcak paletini yavaş bir döngüyle (64 sn) gezdirir;
+    ekranın ortalama parlaklığı/sıcaklığı fazı hafifçe kaydırır:
+
+    - parlak ekran  → amber / altın kuma yakın kalır,
+    - karanlık ekran → koyu kor / kızıl kuma iner,
+    - sıcak ekran    → baharat kehribarına hafif itki.
+
+    Palet daireseldir; sıçrama olmaz. Parlaklık DUNE_PROFIL'deki
+    `tam_parlaklik=False` sayesinde renk değeriyle birlikte nefes alır.
+    """
     r, g, b = _ortalama(pix)
     lum = (0.299 * r + 0.587 * g + 0.114 * b) / 255.0
-    # parlaklık -> palet konumu; yavaş nefes + ince kum kıpırtısı
-    p = (0.06 + 0.88 * lum
-         + 0.045 * math.sin(t * 0.45)
-         + 0.022 * math.sin(t * 1.37 + 0.8)
-         + 0.010 * math.sin(t * 3.1))
-    col = _dune_palet(p)
-    # ekran sıcak/canlıysa baharat parıltısı (altın itki)
-    sicak = max(0.0, (r - b) / 255.0)
-    if sicak > 0.25:
-        k = 0.10 * sicak * (0.5 + 0.5 * math.sin(t * 1.9))
-        col = (min(255, int(col[0] + (255 - col[0]) * k)),
-               min(255, int(col[1] + (220 - col[1]) * k)),
-               min(255, int(col[2] + (140 - col[2]) * k)))
-    return col
+    sicak = max(0.0, (r - b) / 255.0)  # 0 = nötr/soğuk, 1 = doygun sıcak
+    taban = (t / DUNE_DONGU + 0.58) % 1.0  # açılış: yanık kehribar / koyu amber
+    kayma = (lum - 0.5) * 0.36 + max(0.0, sicak - 0.35) * 0.08
+    return _dune_palet(taban + kayma)
 
 
 def renk_hesapla(pix: bytes, w: int, h: int, mod: str,
@@ -552,7 +580,7 @@ def yakalayici_olustur(monitor_idx: int):
 
 WM_QUERYENDSESSION = 0x0011
 WM_ENDSESSION = 0x0016
-WM_POWERBROADCAST = 0x0212
+WM_POWERBROADCAST = 0x0218
 WM_CLOSE = 0x0010
 WM_DESTROY = 0x0002
 PBT_APMSUSPEND = 0x0004
@@ -577,9 +605,10 @@ class KapanmaIzleyici:
         self._hwnd = None
         self._wndproc = None
         self._thread = None
+        self._kapanma_basladi = False
 
     def basla(self) -> None:
-        self._thread = threading.Thread(target=self._calis, name="mrstar-kapanma", daemon=True)
+        self._thread = threading.Thread(target=self._calis, name="glowdeck-kapanma", daemon=True)
         self._thread.start()
 
     def durdur(self) -> None:
@@ -634,9 +663,14 @@ class KapanmaIzleyici:
             def wndproc(hwnd, msg, wp, lp):
                 try:
                     if msg == WM_QUERYENDSESSION:
-                        return 1  # kapanmaya izin ver
+                        # Kapanma onaylanmadan önce söndür (radyo ve süreç hâlâ ayakta).
+                        if not self._kapanma_basladi:
+                            self._kapanma_basladi = True
+                            self.kapat_cb("kapanma")
+                        return 1
                     if msg == WM_ENDSESSION:
-                        if wp:
+                        if wp and not self._kapanma_basladi:
+                            self._kapanma_basladi = True
                             self.kapat_cb("kapanma")
                         return 0
                     if msg == WM_POWERBROADCAST:
@@ -658,13 +692,13 @@ class KapanmaIzleyici:
 
             self._wndproc = WNDPROC(wndproc)
             hinst = kernel32.GetModuleHandleW(None)
-            sinif = f"MrStarKapanma_{os.getpid()}"
+            sinif = f"GlowDeckKapanma_{os.getpid()}"
             wc = WNDCLASSW()
             wc.lpfnWndProc = self._wndproc
             wc.hInstance = hinst
             wc.lpszClassName = sinif
             user32.RegisterClassW(ctypes.byref(wc))
-            hwnd = user32.CreateWindowExW(0, sinif, "MrStarKapanma", 0, 0, 0, 0, 0, None, None, hinst, None)
+            hwnd = user32.CreateWindowExW(0, sinif, "GlowDeckKapanma", 0, 0, 0, 0, 0, None, None, hinst, None)
             if not hwnd:
                 self._log("Kapanma izleyici penceresi olusturulamadi")
                 return
@@ -751,9 +785,9 @@ async def calis(ayar: dict) -> None:
         UYKU["uykuda"] = True
         try:
             if dev.connected:
-                # ana asyncio döngüsünde güç komutunu çalıştırıp bekle
+                # ana asyncio döngüsünde güç komutunu çalıştırıp bekle (wndproc'u ≤0.45 sn tut)
                 fut = asyncio.run_coroutine_threadsafe(dev._write(_kapatma_cercevesi()), dongu_loop)
-                fut.result(timeout=1.3)
+                fut.result(timeout=0.45)
             if olay == "uyku":
                 log_yaz("Uyku oncesi isiklar kapatildi")
             else:
@@ -983,6 +1017,10 @@ async def calis(ayar: dict) -> None:
 
 
 def main() -> None:
+    try:
+        _dil_baslat(ROOT, sys.argv[1:])
+    except Exception:
+        pass
     p = argparse.ArgumentParser(description="GlowDeck ekran ambiyansı")
     p.add_argument("--mod", choices=list(MODLAR))
     p.add_argument("--fps", type=int)
@@ -1009,7 +1047,20 @@ def main() -> None:
         ayar["_istatistik"] = True
 
     if args.ayar:
-        AYAR_DOSYA.write_text(json.dumps(VARSAYILAN, indent=4, ensure_ascii=False), encoding="utf-8")
+        # Sıfırlarken kullanıcıya özel OpenRGB yolu ve BLE adresini koru.
+        eski: dict = {}
+        try:
+            if AYAR_DOSYA.exists():
+                veri = json.loads(AYAR_DOSYA.read_text(encoding="utf-8"))
+                if isinstance(veri, dict):
+                    eski = veri
+        except Exception:
+            eski = {}
+        sifir = dict(VARSAYILAN)
+        for anahtar in ("openrgb_exe", "mac"):
+            if anahtar in eski:
+                sifir[anahtar] = eski[anahtar]
+        AYAR_DOSYA.write_text(json.dumps(sifir, indent=4, ensure_ascii=False), encoding="utf-8")
         log_yaz(f"settings.json yazildi: {AYAR_DOSYA}")
         return
 

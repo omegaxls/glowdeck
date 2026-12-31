@@ -53,7 +53,8 @@ switch between **Türkçe / English** at runtime from the header.
 - **Themes (PC-rendered, ~30 fps):** every theme is a **seamless loop** — the palette is circular,
   colors flow in one direction and never jump at the end; brightness only changes with a slow
   "breath" (no flashes, ~1–3/255 change per frame).
-  - **Dune** — dark ember night → red/amber → golden sand → dark ember night (56 s loop; warm-only
+  - **Dune** — dark ember night → crimson sand → spice amber → **true amber #FFB000** → golden
+    sand (255,204,96; no white-out) → afternoon copper → dark ember night (56 s loop; warm-only
     palette so no pink/purple/blue interpolation appears between stops)
   - **Matrix** — dark green → neon green → dark green (24 s loop)
   - **Synthwave** — pink → purple → blue → cyan → violet → magenta → pink (44 s loop)
@@ -99,25 +100,59 @@ switch between **Türkçe / English** at runtime from the header.
 
 State is stored in `control-settings.json` and the log in `control.log` (next to the exe).
 
-### What's new in 1.1.0
+### What's new in 1.2.0
 
-- **New name: GlowDeck** — the app was renamed from MR Star Control to GlowDeck (exe, installer, window/tray titles, scheduled task, shortcuts); the MR Star strip protocol and `control-settings.json` are unchanged.
-- **Reconnect watchdog** — Bleak's disconnect callback now flags dropped links immediately, so the app reconnects right away if the strip link is taken over (e.g. by a phone) or drops silently.
-- **Keyboard + mouse light sync** — AJAZZ AK820 Pro (2.4 GHz / wired) and Pusat Ghost Pro Wireless
-  follow the strip color; per-device sync toggles and status on the Lights card; lights off on full
-  exit (`peripheral_lights.py`, `hidapi`).
-- **OpenRGB fixes** — `OpenRGB.exe` path settings now resolve correctly in the packaged exe
-  ("OpenRGB not found" fixed); automatic device rescan and OpenRGB server restart when 0 devices
-  are found; clear "no controller (MonsterTuning?)" status and log hint.
-- **Dune palette** — warm-only stops (dark ember → spice red → amber → golden sand) and no redundant
-  static-mode frame while a theme/color is already active, so no pink/white flashes appear between
-  the strip's own RGB interpolation steps.
-- **BLE diagnostics** — set `MRSTAR_BLE_TRACE=1` to log every frame written to the strip with a
-  timestamp in `ble-writes.log` (off by default).
+- **The name stays GlowDeck** — app, exe (`GlowDeck.exe`), installer
+  (`GlowDeckSetup-1.2.0.exe`), scheduled task (`GlowDeckAmbiyans`), window/tray titles and file names
+  are **GlowDeck**; data files (`control-settings.json`, `settings.json`) are kept; uninstall also
+  removes the legacy `MrStarAmbiyans` task.
+- **More compact UI** — on 1920x1080 and similar screens the window is automatically scaled to at
+  most ~80% of the work area height; card spacing is tighter and long explanations moved into
+  tooltips; when the monitor layout/resolution changes (`WM_DISPLAYCHANGE`) the UI is re-fitted.
+- **Shutdown and sleep fixes** — lights are now turned off in parallel at `WM_QUERYENDSESSION`
+  (before Windows ends the session); the sleep notification blocks the window for at most ~0.45 s;
+  case and keyboard/mouse lights also turn off for sleep and return to the last color on resume.
+- **Reliability** — stale BLE clients are cleaned up on write timeout; logs rotate at 1 MB
+  (`control.log.1`, `ambience.log.1`, `ble-writes.log.1`); ambience `--ayar` reset keeps
+  `openrgb_exe` and `mac`; tray settings are bilingual.
+- **Uninstall cleanup** — the `GlowDeckAmbiyans` scheduled task (and the previous-name task) is
+  removed on uninstall.
+- **Version info and signing preparation** — `GlowDeck.exe` now carries ProductName /
+  FileVersion / CompanyName; the installer is `GlowDeckSetup-1.2.0.exe`; a SignPath Foundation
+  policy (`CODE_SIGNING.md`) and GitHub Actions workflow (`.github/workflows/release.yml`) are
+  ready for free code signing.
+
+## Security, code signing and the "Windows protected your PC" warning
+
+The app is open source (MIT) and its source lives in this repository. Windows SmartScreen shows an
+**"Unknown publisher"** warning for unsigned files or files without enough download history; it is
+not a virus detection. Official releases are signed through the SignPath Foundation free code
+signing programme.
+
+- **Verify the signature (PowerShell):**
+
+  ```powershell
+  Get-AuthenticodeSignature .\GlowDeckSetup-1.2.0.exe | Format-List Status, SignerCertificate
+  Get-FileHash .\GlowDeckSetup-1.2.0.exe -Algorithm SHA256
+  ```
+
+  The download is authentic when `Status` is **Valid**, the signer is **SignPath Foundation**, and
+  the SHA-256 matches `SHA256SUMS.txt` from the same release.
+- **If it is not signed yet ("NotSigned"):** the release may still be in SignPath review; verify
+  against `SHA256SUMS.txt` on the GitHub Release page and optionally scan the file on VirusTotal.
+- Click **More info → Run anyway** in the installer. Windows 11 Smart App Control may block the
+  app until the signature is active.
+- The app only talks to the local BLE strip, the `127.0.0.1:6742` OpenRGB server and supported HID
+  devices; its only network request is the GitHub Releases update check. No telemetry; settings and
+  logs stay on your PC.
+
+**Code signing policy:** Free code signing provided by [SignPath.io](https://signpath.io),
+certificate by [SignPath Foundation](https://signpath.org) — details in
+[CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Install (Windows)
 
-Download **`GlowDeckSetup-1.1.0.exe`** from the [Releases](../../releases/latest) page (~30 MB).
+Download **`GlowDeckSetup-1.2.0.exe`** from the [Releases](../../releases/latest) page (~30 MB).
 
 - The first wizard page asks for the language (Türkçe / English); the whole wizard follows it.
 - No admin rights needed (`PrivilegesRequired=lowest`): installs to
@@ -125,10 +160,12 @@ Download **`GlowDeckSetup-1.1.0.exe`** from the [Releases](../../releases/latest
   (checked by default).
 - The chosen language is written to `language.txt` in the install folder.
 - Before installing/updating, a running `GlowDeck.exe` receives `--cikis` (lights are turned
-  off safely), with `taskkill /F` as fallback; uninstall does the same. `settings.json` is only
-  copied if missing (your settings survive updates).
+  off safely), with `taskkill /F` as fallback; uninstall does the same. If `settings.json` is
+  missing, it is copied from the clean `settings.default.json` template (your settings survive
+  updates); set `openrgb_exe` in Settings or `settings.json`.
+- Uninstall also removes the `GlowDeckAmbiyans` scheduled task.
 - Silent install example:
-  `GlowDeckSetup-1.1.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\GlowDeck"`
+  `GlowDeckSetup-1.2.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\GlowDeck"`
 
 ### Run from source
 
@@ -190,19 +227,25 @@ The ambience process can also run on its own (the control app starts it with
 - `muzik` — reacts to **audio**, not the screen: bass (25–250 Hz) red-orange, mids (250–2000 Hz)
   green, treble (2–10 kHz) blue-purple; brightness rises with volume, short beat flash on bass;
   silence keeps the last color at minimum brightness. Source: system audio (WASAPI loopback) or mic.
-- `dune` — screen average brightness mapped onto the Arrakis sand palette (dark blue night →
-  red/amber → golden sand), with a light breathing and a subtle spice glint on bright scenes.
+- `dune` — slowly cycles the same **warm-only** Arrakis palette as the Dune theme over a 64 s
+  loop: dark ember night → crimson sand → spice amber → deep amber → **true amber #FFB000**
+  (hue ~41°) → golden sand (255,197,60) → afternoon copper → sunset crimson. No blue/navy and no
+  white. Screen average brightness nudges the phase (bright screens stay near amber/golden sand,
+  dark screens near ember/crimson); brightness breathes between 22% and 100% with the palette
+  (`DUNE_PROFIL`: saturation 1.35, `tam_parlaklik=False`, `min_parlaklik=22`).
 - `ortalama` — average color of the whole screen.
 - `baskin` — most dominant vivid color on the whole screen.
 - `kenar` — outer 18% edge of the whole screen.
 
 Profile note: `oyun`, `film`, `muzik` and `dune` override `doygunluk` / `yumusatma` / `esik` /
-`min_parlaklik` with their own profile; the `parlaklik` cap always applies.
+`min_parlaklik` with their own profile (`dune` also sets `tam_parlaklik=False` so brightness
+breathes); the `parlaklik` cap always applies.
 
 ### Performance notes
 
-- Screen capture: DXGI/bettercam + OpenCV (~1–5 ms/frame, 60+ fps); falls back to mss/GDI
-  (~34 ms/frame → ~29 fps ceiling).
+- Screen capture: DXGI/bettercam + OpenCV (~1–5 ms/frame, 60+ fps) when run from source;
+  the packaged exe excludes `cv2` for size, so it falls back to mss/GDI (~34 ms/frame → ~29 fps
+  ceiling).
 - BLE: 60 frames in 0.51 s without response → ~118 fps transport ceiling (with response 45 ms →
   22/s; hence `response=False`).
 - Music: 48 kHz, 800-sample blocks (16.7 ms = 60 Hz analysis).
@@ -218,17 +261,23 @@ Profile note: `oyun`, `film`, `muzik` and `dune` override `doygunluk` / `yumusat
 
   ```powershell
   .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --windowed `
-    --name GlowDeck --icon glowdeck.ico `
+    --name GlowDeck --icon glowdeck.ico --version-file version_info.txt `
     --hidden-import pystray._win32 --hidden-import PIL.ImageTk --hidden-import PIL._imagingtk `
     --hidden-import hid `
+    --exclude-module cv2 --exclude-module PIL._avif --exclude-module PIL._webp `
+    --exclude-module PIL._imagingcms --exclude-module setuptools --exclude-module pydoc `
+    --exclude-module doctest --exclude-module numpy.f2py --exclude-module numpy.testing `
     control.py
   ```
 
-  Copy `dist\GlowDeck.exe` to the project root.
+  Copy `dist\GlowDeck.exe` to the project root. Version info lives in `version_info.txt`;
+  `SURUM` in `updater.py`, that file and `installer\GlowDeckSetup.iss` must agree (the GitHub
+  Actions workflow checks this).
 - Build the installer:
-  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\GlowDeckSetup.iss` → `release\GlowDeckSetup-1.1.0.exe`
+  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\GlowDeckSetup.iss` → `release\GlowDeckSetup-1.2.0.exe`
   (build/copy the exe first; script: `installer\GlowDeckSetup.iss`, languages: `installer\lang_tr.txt`,
-  `installer\lang_en.txt`)
+  `installer\lang_en.txt`). Signed releases are built by GitHub Actions on a `v1.2.0` tag; see
+  `CODE_SIGNING.md` for SignPath setup.
 - Ambience standalone: `.venv\Scripts\python.exe ambience.py --mod oyun`
   (test: `--sure 10 --istatistik --tepsi-yok`)
 - Single-color / protocol test: `.venv\Scripts\python.exe mrstar_cli.py kirmizi`
@@ -251,9 +300,13 @@ Profile note: `oyun`, `film`, `muzik` and `dune` override `doygunluk` / `yumusat
 - `music.py` — music mode audio analysis (loopback / microphone), smoothed color & brightness
 - `tray.py` — ambience tray icon + tkinter settings panel
 - `mrstar.py` / `mrstar_cli.py` / `scan.py` — BLE protocol, CLI and device scan helper
-- `settings.json` — ambience defaults; `control-settings.json` / `control.log` — app state & log
-  (created at runtime, git-ignored)
+- `settings.default.json` — clean ambience defaults (copied to `settings.json` on install);
+  local `settings.json`, `control-settings.json` and `control.log` are created at runtime and
+  git-ignored
+- `version_info.txt` — Windows version info for the exe (ProductName, FileVersion, CompanyName)
 - `installer/` — Inno Setup script (`GlowDeckSetup.iss`) and language files
+- `CODE_SIGNING.md`, `.github/workflows/release.yml`, `.github/signpath/artifact-configuration.xml`
+  — SignPath Foundation signing policy, build/sign/release workflow and artifact configuration
 - `start.bat`, `game.bat`, `stop.bat`, `stop.vbs`, `start-hidden.vbs`, `autostart*.bat/.ps1`,
   `GlowDeck.bat` — launchers and autostart helpers
 - `.github/FUNDING.yml`, `LICENSE` (MIT), `CONTRIBUTING.md`

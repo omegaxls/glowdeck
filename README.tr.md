@@ -56,8 +56,9 @@ arasında anında geçebilirsin.
 - **Temalar (PC'den canlı animasyon, ~30 kare/sn):** Hepsi **kesintisiz döngüdür** — palet
   daireseldir, renk tek yönde akar ve sona gelince başa sıçramaz; parlaklık yalnızca yavaş bir
   nefesle değişir (ani parlama/flaş yok, kare başına değişim ~1–3/255).
-  - **Dune** — koyu kor gecesi → kızıl/kehribar → altın/güneşli kum → koyu kor gecesi (56 sn
-    döngü; yalnızca sıcak tonlu palet — duraklar arasında pembe/mor/mavi geçiş oluşmaz)
+  - **Dune** — koyu kor gecesi → kızıl kum → baharat kehribarı → **gerçek amber #FFB000** →
+    altın kum (255,204,96; beyazlamaz) → ikindi bakırı → koyu kor gecesi (56 sn döngü; yalnızca
+    sıcak tonlu palet — duraklar arasında pembe/mor/mavi geçiş oluşmaz)
   - **Matrix** — koyu yeşil → parlak neon yeşil → koyu yeşil (24 sn döngü)
   - **Synthwave** — pembe → mor → mavi → cyan → menekşe → magenta → pembe (44 sn döngü)
   - **Kor** — karanlık köz → alev turuncusu → sıcak sarı → sönükleşen kor (26 sn döngü)
@@ -103,25 +104,58 @@ arasında anında geçebilirsin.
 
 Durum `control-settings.json`, işlem kaydı `control.log` dosyasında (exe'nin yanında) tutulur.
 
-### 1.1.0'daki yenilikler
+### 1.2.0'daki yenilikler
 
-- **Yeni ad: GlowDeck** — uygulama MR Star Control'den GlowDeck'e taşındı (exe, kurulum, pencere/tepsi başlıkları, zamanlanmış görev, kısayollar); MR Star şerit protokolü ve `control-settings.json` değişmedi.
-- **Yeniden bağlanma nöbetçisi** — Bleak'in bağlantı kopma geri çağrısı düşen bağlantıyı hemen işaretler; şerit bağlantısı başkasına geçerse (ör. telefon) ya da sessizce düşerse uygulama hemen yeniden bağlanır.
-- **Klavye + fare ışık senkronu** — AJAZZ AK820 Pro (2.4 GHz / kablolu) ve Pusat Ghost Pro
-  Wireless şerit rengini takip eder; Işık kartında cihaz başına senkron düğmeleri ve durum satırı;
-  tam çıkışta ışıklar söner (`peripheral_lights.py`, `hidapi`).
-- **OpenRGB düzeltmeleri** — paketli exe'de `OpenRGB.exe` yol ayarları artık doğru çözülür
-  ("OpenRGB yok" hatası giderildi); 0 cihaz bulununca otomatik yeniden tarama ve OpenRGB sunucusunu
-  yeniden başlatma; net "Kontrolcü yok (MonsterTuning?)" durumu ve log ipucu.
-- **Dune paleti** — yalnızca sıcak duraklar (koyu kor → baharat kızılı → kehribar → altın kum) ve
-  tema/renk zaten etkinken gereksiz statik mod çerçevesi gönderilmez; şeridin kendi RGB geçişleri
-  sırasında pembe/beyaz parlamalar oluşmaz.
-- **BLE tanılama** — `MRSTAR_BLE_TRACE=1` ile şeride yazılan her çerçeve saat damgasıyla
-  `ble-writes.log` dosyasına yazılır (varsayılan kapalı).
+- **GlowDeck adı korunuyor** — uygulama, exe (`GlowDeck.exe`), kurulum paketi
+  (`GlowDeckSetup-1.2.0.exe`), zamanlanmış görev (`GlowDeckAmbiyans`), pencere/tepsi başlıkları ve
+  dosya adları **GlowDeck**; veri dosyaları (`control-settings.json`, `settings.json`) korunur;
+  kaldırma eski `MrStarAmbiyans` görevini de temizler.
+- **Daha kompakt arayüz** — 1920x1080 gibi ekranlarda pencere, çalışma alanının en fazla ~%80'i
+  kadar yüksek olacak şekilde otomatik ölçeklenir; kart boşlukları sıkıştırıldı, uzun açıklamalar
+  ipucu balonuna taşındı; monitör çözünürlüğü/yerleşimi değişince (`WM_DISPLAYCHANGE`) arayüz
+  yeniden sığdırılır.
+- **Kapanma ve uyku düzeltmeleri** — ışıklar artık `WM_QUERYENDSESSION` aşamasında (Windows
+  oturumu kapatmadan önce) paralel olarak söndürülür; uyku bildirimi pencereyi en fazla ~0,45 sn
+  bekletir; kasa ve klavye/fare ışıkları da uykuda kapanır, uyanınca son renge döner.
+- **Güvenilirlik** — BLE yazma zaman aşımında eski bağlantı temizlenir; log dosyaları 1 MB'ta
+  döndürülür (`control.log.1`, `ambience.log.1`, `ble-writes.log.1`); ambiyans `--ayar`
+  sıfırlarken `openrgb_exe` ve `mac` ayarlarını korur; tepsi ayarları Türkçe/İngilizce.
+- **Kaldırma temizliği** — kaldırma sırasında `GlowDeckAmbiyans` (ve önceki adın) zamanlanmış görevi
+  silinir.
+- **Sürüm bilgisi ve imzalama hazırlığı** — `GlowDeck.exe` artık ProductName / FileVersion /
+  CompanyName bilgisi taşır; ücretsiz SignPath Foundation imzası için politika (`CODE_SIGNING.md`)
+  ve GitHub Actions iş akışı (`.github/workflows/release.yml`) hazırlandı.
+
+## Güvenlik, imzalama ve "Windows korumalı PC" uyarısı
+
+Uygulama açık kaynaklıdır (MIT) ve kaynak kodu bu depodadır. Windows SmartScreen, imzasız ya da
+henüz yeterli indirme geçmişi olmayan dosyalarda **"Bilinmeyen yayıncı"** uyarısı gösterir; bu bir
+virüs tespiti değildir. Resmi sürümler SignPath Foundation'ın ücretsiz imza programıyla imzalanır.
+
+- **İmzayı doğrula (PowerShell):**
+
+  ```powershell
+  Get-AuthenticodeSignature .\GlowDeckSetup-1.2.0.exe | Format-List Status, SignerCertificate
+  Get-FileHash .\GlowDeckSetup-1.2.0.exe -Algorithm SHA256
+  ```
+
+  `Status` **Valid**, imzalayan **SignPath Foundation** ve SHA-256 aynı sürümdeki `SHA256SUMS.txt`
+  ile aynıysa dosya güvenlidir.
+- **İmza henüz yoksa ("NotSigned"):** sürüm SignPath incelemesinde olabilir; dosyayı GitHub
+  Releases sayfasındaki `SHA256SUMS.txt` ile doğrula, istersen VirusTotal'de tara.
+- Kurulumda **Ek bilgi → Yine de çalıştır** adımı yeterlidir. Windows 11 Smart App Control açıksa
+  imza tamamlanana kadar engelleyebilir.
+- Program yalnızca yerel BLE şeridi, `127.0.0.1:6742` OpenRGB sunucusu ve desteklenen HID
+  cihazlarıyla konuşur; ağ üzerinden yalnızca GitHub Releases güncelleme denetimi yapar. Telemetri
+  yoktur, ayarlar ve loglar bilgisayarında kalır.
+
+**Code signing policy:** Free code signing provided by [SignPath.io](https://signpath.io),
+certificate by [SignPath Foundation](https://signpath.org) — ayrıntılar:
+[CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Kurulum (Windows)
 
-[Releases](../../releases/latest) sayfasından **`GlowDeckSetup-1.1.0.exe`** dosyasını indir (~30 MB).
+[Releases](../../releases/latest) sayfasından **`GlowDeckSetup-1.2.0.exe`** dosyasını indir (~30 MB).
 
 - İlk sihirbaz sayfası dili sorar (Türkçe / English); sihirbazın tamamı seçilen dilde açılır.
 - Yönetici izni gerekmez (`PrivilegesRequired=lowest`): `%LOCALAPPDATA%\Programs\GlowDeck`
@@ -129,9 +163,11 @@ Durum `control-settings.json`, işlem kaydı `control.log` dosyasında (exe'nin 
 - Seçilen dil kurulum klasörüne `language.txt` olarak yazılır.
 - Kurulum/güncelleme öncesi çalışan `GlowDeck.exe`'ye önce `--cikis` gönderilir (ışıklar
   güvenle kapanır), kapanmazsa `taskkill /F` yedeği devreye girer; kaldırmada da aynı kapatma
-  yapılır. `settings.json` yalnızca yoksa kopyalanır (ayarların güncellemelerden etkilenmez).
+  yapılır. `settings.json` yoksa temiz `settings.default.json` şablonundan kopyalanır (ayarların
+  güncellemelerden etkilenmez); `openrgb_exe` yolunu Ayarlar ya da `settings.json` içinden gir.
+- Kaldırmada `GlowDeckAmbiyans` zamanlanmış görevi de silinir.
 - Sessiz kurulum örneği:
-  `GlowDeckSetup-1.1.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\GlowDeck"`
+  `GlowDeckSetup-1.2.0.exe /LANG=english /SILENT /SUPPRESSMSGBOXES /NORESTART /DIR="C:\Test\GlowDeck"`
 
 ### Kaynak koddan çalıştırma
 
@@ -194,19 +230,25 @@ Ambiyans süreci tek başına da çalışabilir (kontrol uygulaması paketliyken
   yeşil, tiz (2–10 kHz) mavi-mor; parlaklık ses seviyesiyle artar, bas vuruşunda kısa parlama;
   sessizlikte son renk en düşük parlaklıkta korunur. Kaynak: PC'nin çalan sesi (WASAPI loopback)
   ya da mikrofon.
-- `dune` — ekranın ortalama parlaklığı Arrakis kum paletine eşlenir (koyu lacivert gece →
-  kızıl/kehribar → altın kum); hafif nefes ve parlak sahnelerde ince baharat parıltısı.
+- `dune` — Dune temasıyla aynı **yalnızca sıcak** Arrakis paletini 64 sn'lik yumuşak bir döngüde
+  gezdirir: koyu kor gecesi → kızıl kum → baharat kehribarı → koyu amber → **gerçek amber #FFB000**
+  (hue ~41°) → altın kum (255,197,60) → ikindi bakırı → gün batımı kızılı. Mavi/lacivert ve
+  beyaz yoktur. Ekranın ortalama parlaklığı fazı hafifçe kaydırır (parlak ekran amber/altın kuma,
+  karanlık ekran koyu kor/kızıla yakın kalır); parlaklık paletle birlikte %22–100 arasında nefes
+  alır (`DUNE_PROFIL`: doygunluk 1,35, `tam_parlaklik=False`, `min_parlaklik=22`).
 - `ortalama` — tüm ekranın ortalama rengi.
 - `baskin` — tüm ekrandaki en baskın canlı renk.
 - `kenar` — tüm ekranın dış %18 çerçevesi.
 
 Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma` / `esik` /
-`min_parlaklik` değerlerini kendi profiline göre ezer; `parlaklik` tavanı her modda geçerlidir.
+`min_parlaklik` değerlerini kendi profiline göre ezer (`dune` ayrıca `tam_parlaklik` değerini
+`False` yapar, böylece parlaklık nefes alır); `parlaklik` tavanı her modda geçerlidir.
 
 ### Hız notları
 
-- Ekran yakalama: DXGI/bettercam + OpenCV (~1–5 ms/kare, 60+ fps); olmazsa mss/GDI yedeği
-  (~34 ms/kare → ~29 fps tavan).
+- Ekran yakalama: kaynak koddan çalışırken DXGI/bettercam + OpenCV (~1–5 ms/kare, 60+ fps);
+  paketli exe'de boyut için `cv2` dışlandığından mss/GDI yedeği kullanılır (~34 ms/kare → ~29 fps
+  tavan).
 - BLE: yanıtsız yazımda 60 kare 0.51 sn'de iletildi → ~118 kare/sn taşıma tavanı (yanıtlı yazım
   45 ms → 22/sn; bu yüzden `response=False`).
 - Müzik: 48 kHz, 800 örnekli bloklar (16.7 ms = 60 Hz analiz).
@@ -222,17 +264,23 @@ Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma
 
   ```powershell
   .venv\Scripts\python.exe -m PyInstaller --noconfirm --clean --onefile --windowed `
-    --name GlowDeck --icon glowdeck.ico `
+    --name GlowDeck --icon glowdeck.ico --version-file version_info.txt `
     --hidden-import pystray._win32 --hidden-import PIL.ImageTk --hidden-import PIL._imagingtk `
     --hidden-import hid `
+    --exclude-module cv2 --exclude-module PIL._avif --exclude-module PIL._webp `
+    --exclude-module PIL._imagingcms --exclude-module setuptools --exclude-module pydoc `
+    --exclude-module doctest --exclude-module numpy.f2py --exclude-module numpy.testing `
     control.py
   ```
 
-  `dist\GlowDeck.exe` dosyasını proje köküne kopyala.
+  `dist\GlowDeck.exe` dosyasını proje köküne kopyala. Sürüm bilgisi `version_info.txt`
+  dosyasındadır; `updater.py` içindeki `SURUM`, bu dosya ve `installer\GlowDeckSetup.iss` aynı
+  sürümü göstermelidir (GitHub Actions iş akışı bunu denetler).
 - Kurulum paketi:
-  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\GlowDeckSetup.iss` → `release\GlowDeckSetup-1.1.0.exe`
+  `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\GlowDeckSetup.iss` → `release\GlowDeckSetup-1.2.0.exe`
   (önce exe'yi derleyip köke kopyala; betik: `installer\GlowDeckSetup.iss`, diller:
-  `installer\lang_tr.txt`, `installer\lang_en.txt`)
+  `installer\lang_tr.txt`, `installer\lang_en.txt`). İmzalı sürüm GitHub Actions'da
+  `v1.2.0` etiketiyle derlenir; SignPath ayarları için bkz. `CODE_SIGNING.md`.
 - Ambiyans tek başına: `.venv\Scripts\python.exe ambience.py --mod oyun`
   (test: `--sure 10 --istatistik --tepsi-yok`)
 - Tek renk / protokol testi: `.venv\Scripts\python.exe mrstar_cli.py kirmizi`
@@ -256,9 +304,13 @@ Profil notu: `oyun`, `film`, `muzik` ve `dune` modları `doygunluk` / `yumusatma
 - `music.py` — müzik modu ses analizi (loopback / mikrofon), yumuşatılmış renk ve parlaklık
 - `tray.py` — ambiyans tepsi simgesi + tkinter ayar paneli
 - `mrstar.py` / `mrstar_cli.py` / `scan.py` — BLE protokolü, CLI ve cihaz tarama yardımcısı
-- `settings.json` — ambiyans varsayılanları; `control-settings.json` / `control.log` — uygulama
-  durumu ve log (çalışırken oluşur, git'e girmez)
+- `settings.default.json` — temiz ambiyans varsayılanları (kurulumda `settings.json` olarak
+  kopyalanır); yerel `settings.json`, `control-settings.json` ve `control.log` çalışırken oluşur ve
+  git'e girmez
+- `version_info.txt` — exe'nin Windows sürüm bilgisi (ProductName, FileVersion, CompanyName)
 - `installer/` — Inno Setup betiği (`GlowDeckSetup.iss`) ve dil dosyaları
+- `CODE_SIGNING.md`, `.github/workflows/release.yml`, `.github/signpath/artifact-configuration.xml`
+  — SignPath Foundation imza politikası, derleme/imzalama/yayın iş akışı ve imza yapılandırması
 - `start.bat`, `game.bat`, `stop.bat`, `stop.vbs`, `start-hidden.vbs`, `autostart*.bat/.ps1`,
   `GlowDeck.bat` — başlatıcılar ve otomatik başlatma yardımcıları
 - `.github/FUNDING.yml`, `LICENSE` (MIT), `CONTRIBUTING.md`

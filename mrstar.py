@@ -3,6 +3,7 @@ from __future__ import annotations
 
 import asyncio
 import colorsys
+import os
 
 from bleak import BleakClient, BleakScanner
 
@@ -16,11 +17,13 @@ NAME_HINTS = ("GATT", "HX7118", "MRSTAR", "MR STAR")
 # Tanılama: MRSTAR_BLE_TRACE=1 ile çalıştırılınca yazılan her BLE çerçevesi
 # zaman damgasıyla bu dosyaya eklenir (control.py main içinde ayarlanır).
 _izleme_yolu: str | None = None
+_izleme_sayac = 0
 
 
 def izleme_baslat(yol) -> None:
-    global _izleme_yolu
+    global _izleme_yolu, _izleme_sayac
     _izleme_yolu = str(yol)
+    _izleme_sayac = 0
 
 
 def _frame(cmd: int, data: bytes) -> bytes:
@@ -111,6 +114,14 @@ class MrStar:
         self._koptu = True
 
     async def connect(self, timeout: float = 10.0) -> None:
+        # Zaman aşımından kalan eski istemciyi kapat; Windows'ta askıda bağlantı bırakma.
+        if self.client is not None:
+            try:
+                if self.client.is_connected:
+                    await asyncio.wait_for(self.client.disconnect(), timeout=1.0)
+            except Exception:
+                pass
+            self.client = None
         address = self.address
         if address:
             # Kayıtlı adres (ör. settings.json içindeki mac) ile bağlanmayı dene;
@@ -118,25 +129,33 @@ class MrStar:
             try:
                 self._koptu = False
                 self.client = BleakClient(address, timeout=timeout, disconnected_callback=self._baglanti_koptu)
-                await self.client.connect()
+                await asyncio.wait_for(self.client.connect(), timeout=timeout + 5.0)
                 self._last_power = None
                 return
             except Exception:
                 self.client = None
                 self.address = None
-        dev = await find_device()
+        # Windows BLE yığını bazen taramayı kendi süresi dolduktan sonra da askıda
+        # bırakabiliyor; dış zaman aşımı işçinin sonsuza dek "Bağlanıyor…"da kalmasını önler.
+        try:
+            dev = await asyncio.wait_for(find_device(timeout=5.0), timeout=max(10.0, timeout) + 5.0)
+        except asyncio.TimeoutError:
+            raise TimeoutError("BLE taraması zaman aşımı") from None
         if not dev:
             raise RuntimeError("MR Star cihazı bulunamadı (GATT--DEMO). Açık mı?")
         address = dev.address
         self.address = address
         self._koptu = False
         self.client = BleakClient(address, timeout=timeout, disconnected_callback=self._baglanti_koptu)
-        await self.client.connect()
+        await asyncio.wait_for(self.client.connect(), timeout=timeout + 5.0)
         self._last_power = None
 
     async def disconnect(self) -> None:
-        if self.client and self.client.is_connected:
-            await self.client.disconnect()
+        try:
+            if self.client and self.client.is_connected:
+                await asyncio.wait_for(self.client.disconnect(), timeout=3.0)
+        except Exception:
+            pass
         self.client = None
 
     @property
@@ -150,19 +169,45 @@ class MrStar:
         (`response=True`) kullanılır; karakteristik yanıtlı yazmayı desteklemiyorsa
         ya da hata verirse yanıtsız yazmaya düşülür. Animasyon kareleri hız için
         `response=False` geçebilir.
+
+        Her yazma zaman aşımına bağlıdır: BLE yığını yanıt vermezse sonsuza dek
+        beklemek yerine bağlantı kopmuş sayılır; çağıran döngü yeniden bağlanır.
         """
         if not self.connected:
             await self.connect()
-        if response is True:
-            try:
-                await self.client.write_gatt_char(WRITE_CHAR, frame, response=True)
-            except Exception:
-                await self.client.write_gatt_char(WRITE_CHAR, frame, response=False)
-        else:
-            await self.client.write_gatt_char(WRITE_CHAR, frame, response=bool(response))
+        try:
+            if response is None or response is True:
+                try:
+                    await asyncio.wait_for(
+                        self.client.write_gatt_char(WRITE_CHAR, frame, response=True),
+                        timeout=3.0)
+                except asyncio.TimeoutError:
+                    raise
+                except Exception:
+                    await asyncio.wait_for(
+                        self.client.write_gatt_char(WRITE_CHAR, frame, response=False),
+                        timeout=2.0)
+            else:
+                await asyncio.wait_for(
+                    self.client.write_gatt_char(WRITE_CHAR, frame, response=bool(response)),
+                    timeout=1.5)
+        except asyncio.TimeoutError:
+            self._koptu = True
+            raise TimeoutError("BLE yazma zaman aşımı") from None
         if _izleme_yolu:
+            global _izleme_sayac
             try:
                 import datetime as _dt
+                _izleme_sayac += 1
+                if _izleme_sayac % 200 == 1:
+                    try:
+                        if os.path.getsize(_izleme_yolu) > 1_000_000:
+                            eski = _izleme_yolu + ".1"
+                            if os.path.exists(eski):
+                                os.remove(eski)
+                            os.replace(_izleme_yolu, eski)
+                    except Exception:
+                        pass
                 with open(_izleme_yolu, "a", encoding="utf-8") as _f:
                     _f.write(f"{_dt.datetime.now().strftime('%H:%M:%S.%f')[:-3]} {frame.hex(' ')}\n")
             except Exception:

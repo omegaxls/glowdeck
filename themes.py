@@ -67,11 +67,11 @@ DUNE_STOPS = [
     (0.00, (44, 14, 8)),      # gece çölü (koyu kor kahvesi)
     (0.12, (104, 30, 14)),    # şafak öncesi kızıl
     (0.26, (168, 52, 22)),    # kızıl kum
-    (0.42, (212, 88, 26)),    # baharat kehribarı
-    (0.56, (238, 136, 38)),   # kehribar
-    (0.68, (250, 186, 90)),   # altın kum
-    (0.78, (255, 226, 160)),  # güneşli kum
-    (0.88, (222, 132, 62)),   # ikindi bakırı
+    (0.42, (212, 88, 26)),    # baharat kehribarı (hue ~20°)
+    (0.56, (250, 152, 12)),   # kehribar (hue ~35°, turuncu değil gerçek kehribar)
+    (0.68, (255, 180, 40)),   # gerçek amber / altın kum (hue ~39°)
+    (0.78, (255, 204, 96)),   # güneşli kum (beyazlamayan altın highlight)
+    (0.88, (224, 130, 48)),   # ikindi bakırı
     (0.96, (120, 40, 18)),    # gün batımı kızılı
     (1.00, (44, 14, 8)),      # başa dönüş (gece çölü)
 ]
@@ -136,7 +136,8 @@ AURORA_STOPS = [
 # --- temalar ----------------------------------------------------------------
 
 def tema_dune(t: float) -> tuple[float, float, float]:
-    """Arrakis: gece çölü → kızıl/altın kum → gece çölü; kesintisiz 56 sn'lik döngü."""
+    """Arrakis: gece çölü → kızıl kum → baharat kehribarı → gerçek amber → altın kum →
+    ikindi bakırı → gece çölü; kesintisiz 56 sn'lik döngü (beyazlamayan sıcak palet)."""
     p = _dongu_faz(t, 56.0)
     r, g, b = _karistir(DUNE_STOPS, p)
     par = _nefes(t, 0.72, 0.05, 0.42, 0.0)

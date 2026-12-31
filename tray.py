@@ -11,19 +11,22 @@ import os
 import threading
 from pathlib import Path
 
+from languages import T
+
 MODLAR = [
-    ("pencere", "Pencere (ön plan)"),
-    ("oyun", "Oyun"),
-    ("film", "Film"),
-    ("muzik", "Müzik"),
-    ("dune", "Dune (Arrakis)"),
-    ("ortalama", "Ortalama"),
-    ("baskin", "Baskın"),
-    ("kenar", "Kenar"),
+    ("pencere", T("Pencere (ön plan)", "Window (foreground)")),
+    ("oyun", T("Oyun", "Game")),
+    ("film", T("Film", "Movie")),
+    ("muzik", T("Müzik", "Music")),
+    ("dune", T("Dune (Arrakis)", "Dune (Arrakis)")),
+    ("ortalama", T("Ortalama", "Average")),
+    ("baskin", T("Baskın", "Dominant")),
+    ("kenar", T("Kenar", "Edge")),
 ]
 MOD_ETIKET = dict(MODLAR)
 ETIKET_MOD = {v: k for k, v in MODLAR}
-KAYNAKLAR = [("loopback", "PC sesi (loopback)"), ("girdi", "Mikrofon / giriş")]
+KAYNAKLAR = [("loopback", T("PC sesi (loopback)", "PC audio (loopback)")),
+             ("girdi", T("Mikrofon / giriş", "Microphone / input"))]
 KAYNAK_ETIKET = dict(KAYNAKLAR)
 ETIKET_KAYNAK = {v: k for k, v in KAYNAKLAR}
 PARLAKLIKLAR = (25, 50, 75, 100)
@@ -98,21 +101,21 @@ class Tepsi:
     def _durum_metni(self, item=None) -> str:
         d = self._durum()
         if not d:
-            return "Durum: başlatılıyor..."
+            return T("Durum: başlatılıyor...", "Status: starting...")
         etiket = MOD_ETIKET.get(d.get("mod"), d.get("mod"))
         parcalar = [str(etiket), f"{d.get('fps', '?')} fps"]
         takip = d.get("takip")
         if takip and takip not in ("tam ekran", "müzik (ses)"):
-            parcalar.append(f"takip: {str(takip)[:30]}")
+            parcalar.append(T(f"takip: {str(takip)[:30]}", f"tracking: {str(takip)[:30]}"))
         elif takip == "tam ekran" and d.get("mod") in ("pencere", "oyun"):
-            parcalar.append("takip: tam ekran")
+            parcalar.append(T("takip: tam ekran", "tracking: full screen"))
         if not d.get("bagli", True):
-            parcalar.append("bağlantı yok")
+            parcalar.append(T("bağlantı yok", "disconnected"))
         if d.get("kilitli"):
-            parcalar.append("ekran kilitli")
+            parcalar.append(T("ekran kilitli", "screen locked"))
         if d.get("duraklat"):
-            parcalar.append("duraklatıldı")
-        return "Durum: " + " · ".join(parcalar)
+            parcalar.append(T("duraklatıldı", "paused"))
+        return T("Durum: ", "Status: ") + " · ".join(parcalar)
 
     # --- simge ------------------------------------------------------------
 
@@ -155,15 +158,17 @@ class Tepsi:
         menu = pystray.Menu(
             pystray.MenuItem(self._durum_metni, None, enabled=False),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Mod", pystray.Menu(*mod_items)),
-            pystray.MenuItem("Işıkları duraklat (geçici kapat)", self._duraklat,
+            pystray.MenuItem(T("Mod", "Mode"), pystray.Menu(*mod_items)),
+            pystray.MenuItem(T("Işıkları duraklat (geçici kapat)", "Pause lights (temporarily off)"),
+                             self._duraklat,
                              checked=lambda item: bool(self.kontrol.get("duraklat"))),
-            pystray.MenuItem("Parlaklık tavanı", pystray.Menu(*par_items)),
+            pystray.MenuItem(T("Parlaklık tavanı", "Brightness cap"), pystray.Menu(*par_items)),
             pystray.Menu.SEPARATOR,
-            pystray.MenuItem("Ayarlar...", self._ayarlar),
-            pystray.MenuItem("Çıkış (ambiyansı tamamen kapat)", self._cikis),
+            pystray.MenuItem(T("Ayarlar...", "Settings..."), self._ayarlar),
+            pystray.MenuItem(T("Çıkış (ambiyansı tamamen kapat)", "Exit (stop ambience completely)"),
+                             self._cikis),
         )
-        self._icon = pystray.Icon("glowdeck", self._simge_olustur(), "GlowDeck", menu)
+        self._icon = pystray.Icon("glowdeck_ambiyans", self._simge_olustur(), "GlowDeck", menu)
         threading.Thread(target=self._icon.run, name="mrstar-tepsi-loop", daemon=True).start()
         return True
 
@@ -196,7 +201,7 @@ class Tepsi:
 
         ayar = dict(self._ayar_oku())
         root = tk.Tk()
-        root.title("GlowDeck — Ayarlar")
+        root.title(T("GlowDeck — Ayarlar", "GlowDeck — Settings"))
         root.configure(bg=BG)
         root.resizable(False, False)
         try:
@@ -213,7 +218,8 @@ class Tepsi:
         baslik = tk.Label(root, text="GLOWDECK", bg=BG, fg=VURGU,
                           font=("Segoe UI", 15, "bold"))
         baslik.pack(anchor="w", padx=18, pady=(14, 0))
-        tk.Label(root, text="Değişiklikler Kaydet'e basınca anında uygulanır.",
+        tk.Label(root, text=T("Değişiklikler Kaydet'e basınca anında uygulanır.",
+                              "Changes are applied immediately when you press Save."),
                  bg=BG, fg=SOLUK, font=("Segoe UI", 9)).pack(anchor="w", padx=18, pady=(2, 8))
 
         govde = tk.Frame(root, bg=KART, highlightbackground="#2a3644", highlightthickness=1)
@@ -246,8 +252,9 @@ class Tepsi:
             return var
 
         # Mod
-        etiket("Mod")
-        mod_var = tk.StringVar(value=MOD_ETIKET.get(ayar.get("mod", "pencere"), "Pencere (ön plan)"))
+        etiket(T("Mod", "Mode"))
+        mod_var = tk.StringVar(value=MOD_ETIKET.get(ayar.get("mod", "pencere"),
+                                                    MOD_ETIKET["pencere"]))
         mod_menu = tk.OptionMenu(govde, mod_var, *[e for _, e in MODLAR])
         mod_menu.config(bg="#223041", fg=FG, activebackground=VURGU, activeforeground="#0b0f14",
                         highlightthickness=0, bd=0, font=("Segoe UI", 10), anchor="w",
@@ -258,9 +265,9 @@ class Tepsi:
         satir += 1
 
         # Müzik kaynağı
-        etiket("Müzik kaynağı")
+        etiket(T("Müzik kaynağı", "Music source"))
         kaynak_var = tk.StringVar(value=KAYNAK_ETIKET.get(ayar.get("muzik_kaynak", "loopback"),
-                                                         "PC sesi (loopback)"))
+                                                         KAYNAK_ETIKET["loopback"]))
         kaynak_menu = tk.OptionMenu(govde, kaynak_var, *[e for _, e in KAYNAKLAR])
         kaynak_menu.config(bg="#223041", fg=FG, activebackground=VURGU, activeforeground="#0b0f14",
                            highlightthickness=0, bd=0, font=("Segoe UI", 10), anchor="w",
@@ -270,13 +277,16 @@ class Tepsi:
         kaynak_menu.grid(row=satir, column=1, sticky="w", padx=(8, 14), pady=(7, 2))
         satir += 1
 
-        fps_var = olcek_satiri("FPS (ekran modları)", "fps", 5, 60, 1)
-        fps_oyun_var = olcek_satiri("Oyun modu FPS", "fps_oyun", 5, 60, 1)
-        parlaklik_var = olcek_satiri("Parlaklık tavanı (%)", "parlaklik", 5, 100, 1)
-        doygunluk_var = olcek_satiri("Renk doygunluğu", "doygunluk", 1.0, 2.0, 0.05)
-        yumusatma_var = olcek_satiri("Yumuşatma (küçük = yavaş geçiş)", "yumusatma", 0.1, 1.0, 0.05)
-        esik_var = olcek_satiri("Değişim eşiği", "esik", 0, 20, 1)
-        min_par_var = olcek_satiri("En düşük parlaklık (%)", "min_parlaklik", 1, 30, 1)
+        fps_var = olcek_satiri(T("FPS (ekran modları)", "FPS (screen modes)"), "fps", 5, 60, 1)
+        fps_oyun_var = olcek_satiri(T("Oyun modu FPS", "Game mode FPS"), "fps_oyun", 5, 60, 1)
+        parlaklik_var = olcek_satiri(T("Parlaklık tavanı (%)", "Brightness cap (%)"), "parlaklik", 5, 100, 1)
+        doygunluk_var = olcek_satiri(T("Renk doygunluğu", "Color saturation"), "doygunluk", 1.0, 2.0, 0.05)
+        yumusatma_var = olcek_satiri(T("Yumuşatma (küçük = yavaş geçiş)",
+                                       "Smoothing (smaller = slower transition)"),
+                                     "yumusatma", 0.1, 1.0, 0.05)
+        esik_var = olcek_satiri(T("Değişim eşiği", "Change threshold"), "esik", 0, 20, 1)
+        min_par_var = olcek_satiri(T("En düşük parlaklık (%)", "Minimum brightness (%)"),
+                                   "min_parlaklik", 1, 30, 1)
 
         # bayraklar
         tk.Frame(govde, bg="#2a3644", height=1).grid(row=satir, column=0, columnspan=2,
@@ -286,9 +296,9 @@ class Tepsi:
         kilit_var = tk.BooleanVar(value=bool(ayar.get("kilitte_kapat", True)))
         cikis_var = tk.BooleanVar(value=bool(ayar.get("cikista_kapat", False)))
         for metin, var in (
-            ("Her zaman tam parlaklık", tam_var),
-            ("Ekran kilitlenince ışıkları kapat", kilit_var),
-            ("Çıkışta şeridi kapat", cikis_var),
+            (T("Her zaman tam parlaklık", "Always full brightness"), tam_var),
+            (T("Ekran kilitlenince ışıkları kapat", "Turn lights off when screen is locked"), kilit_var),
+            (T("Çıkışta şeridi kapat", "Turn strip off on exit"), cikis_var),
         ):
             cb = tk.Checkbutton(govde, text=metin, variable=var, bg=KART, fg=FG,
                                 selectcolor="#223041", activebackground=KART, activeforeground=FG,
@@ -296,8 +306,10 @@ class Tepsi:
             cb.grid(row=satir, column=0, columnspan=2, sticky="w", padx=(10, 14), pady=2)
             satir += 1
 
-        not_text = ("Not: Oyun, Film, Müzik ve Dune profilleri doygunluk / yumuşatma gibi bazı değerleri\n"
-                    "kendine göre ayarlar. Parlaklık tavanı tüm modlarda geçerlidir.")
+        not_text = T("Not: Oyun, Film, Müzik ve Dune profilleri doygunluk / yumuşatma gibi bazı değerleri\n"
+                     "kendine göre ayarlar. Parlaklık tavanı tüm modlarda geçerlidir.",
+                     "Note: Game, Movie, Music and Dune profiles override some values such as saturation /\n"
+                     "smoothing. The brightness cap applies to every mode.")
         tk.Label(govde, text=not_text, bg=KART, fg=SOLUK, justify="left",
                  font=("Segoe UI", 8)).grid(row=satir, column=0, columnspan=2, sticky="w",
                                             padx=14, pady=(8, 10))
@@ -325,14 +337,14 @@ class Tepsi:
                 a["cikista_kapat"] = bool(cikis_var.get())
                 self._ayar_yaz(a)
                 self.kontrol["ayar_yenile"] = True
-                durum_var.set("Kaydedildi — hemen uygulandı ✓")
+                durum_var.set(T("Kaydedildi — hemen uygulandı ✓", "Saved — applied immediately ✓"))
             except Exception as e:
-                durum_var.set(f"Hata: {e}")
+                durum_var.set(T(f"Hata: {e}", f"Error: {e}"))
 
-        tk.Button(alt, text="Kaydet", command=kaydet, bg=VURGU, fg="#08121a",
+        tk.Button(alt, text=T("Kaydet", "Save"), command=kaydet, bg=VURGU, fg="#08121a",
                   activebackground="#8fd0ff", activeforeground="#08121a", relief=tk.FLAT,
                   font=("Segoe UI", 10, "bold"), padx=18, pady=6, cursor="hand2").pack(side="right")
-        tk.Button(alt, text="Kapat", command=root.destroy, bg="#223041", fg=FG,
+        tk.Button(alt, text=T("Kapat", "Close"), command=root.destroy, bg="#223041", fg=FG,
                   activebackground="#32465d", activeforeground=FG, relief=tk.FLAT,
                   font=("Segoe UI", 10), padx=16, pady=6, cursor="hand2").pack(side="right", padx=8)
         tk.Label(alt, textvariable=durum_var, bg=BG, fg="#7ee787",

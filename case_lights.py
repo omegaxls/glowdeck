@@ -352,6 +352,7 @@ def port_acik(host: str = OPENRGB_HOST, port: int = OPENRGB_PORT, ms: float = 0.
 
 _sunucu_pid: int | None = None          # bu modülün başlattığı OpenRGB sunucusu
 _son_yeniden_baslatma = 0.0
+_son_exe_yok_log = 0.0                  # "OpenRGB.exe bulunamadı" logunu 5 dk'da bir yaz
 
 
 def sunucu_hazirla(zaman_asimi: float = 18.0, log_cb=None) -> bool:
@@ -361,7 +362,10 @@ def sunucu_hazirla(zaman_asimi: float = 18.0, log_cb=None) -> bool:
         return True
     exe = openrgb_yolu()
     if exe is None:
-        if log_cb:
+        global _son_exe_yok_log
+        simdi = time.time()
+        if log_cb and simdi - _son_exe_yok_log > 300.0:
+            _son_exe_yok_log = simdi
             log_cb(T("OpenRGB.exe bulunamadı (kasa ışıkları için)",
                      "OpenRGB.exe not found (needed for case lights)"))
         return False

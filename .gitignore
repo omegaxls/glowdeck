@@ -7,18 +7,25 @@ __pycache__/
 # Build output
 build/
 dist/
+signpath-input/
+signed/
 
 # Release artifacts (download from GitHub Releases)
 release/
 
-# User-specific runtime files
+# User-specific runtime files (never commit local settings / logs)
 control-settings.json
 control.log
+control.log.*
 ambience.log
+ambience.log.*
 ambience.pid
 language.txt
 peripheral-backup.json
 ble-writes.log
+ble-writes.log.*
+settings.json
 
 # Built exe (available in Releases)
+GlowDeck.exe
 GlowDeck.exe

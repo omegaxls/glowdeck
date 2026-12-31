@@ -117,7 +117,8 @@ F_BASLIK = "Segoe UI"
 F_GOVDE = "Segoe UI"
 F_MONO = "Consolas"
 
-OLCEK = 1.0
+OLCEK = 1.0       # toplam arayüz ölçeği (DPI × ekrana sığdırma)
+_DPI_OLCEK = 1.0  # yalnızca DPI ölçeği (sığdırma öncesi taban)
 
 _AYNI = object()  # "değiştirme" işareti
 
@@ -143,24 +144,82 @@ def _fontlari_sec(kok: tk.Misc) -> None:
             break
 
 
+def _font_boyut(boyut: int) -> int:
+    """Punto boyutunu OLCEK ile ölçeklenmiş piksel boyutuna çevirir.
+
+    Tk'de pozitif değer punto, negatif değer pikseldir. Piksel kullanınca
+    ekrana sığdırma ölçeği (OLCEK) yazı boyutlarına da tam yansır.
+    """
+    return -max(6, int(round(boyut * (96.0 / 72.0) * OLCEK)))
+
+
 def f_b(boyut: int, kalin: bool = True):
     """Başlık fontu."""
-    return (F_BASLIK, boyut, "bold") if kalin else (F_BASLIK, boyut)
+    px = _font_boyut(boyut)
+    return (F_BASLIK, px, "bold") if kalin else (F_BASLIK, px)
 
 
 def f_g(boyut: int, kalin: bool = False):
     """Gövde fontu."""
-    return (F_GOVDE, boyut, "bold") if kalin else (F_GOVDE, boyut)
+    px = _font_boyut(boyut)
+    return (F_GOVDE, px, "bold") if kalin else (F_GOVDE, px)
 
 
 def f_m(boyut: int, kalin: bool = False):
     """Eş aralıklı (sayısal) font."""
-    return (F_MONO, boyut, "bold") if kalin else (F_MONO, boyut)
+    px = _font_boyut(boyut)
+    return (F_MONO, px, "bold") if kalin else (F_MONO, px)
 
 
 def S(deger: float) -> int:
-    """DPI ölçeğine göre piksel."""
+    """DPI ve ekrana sığdırma ölçeğine göre piksel."""
     return max(1, int(round(deger * OLCEK)))
+
+
+def _ekran_work_alani(yedek_w: int, yedek_h: int) -> tuple[int, int]:
+    """Tüm monitörlerin çalışma alanlarının (görev çubuğu hariç) en küçüğü.
+
+    Pencere küçük bir ekrana (ör. 1920x1080 yan ekran) taşındığında da sığsın
+    diye arayüz ölçeği bu en küçük alana göre seçilir.
+    """
+    try:
+        from ctypes import wintypes
+        user32 = ctypes.windll.user32
+
+        class _RECT(ctypes.Structure):
+            _fields_ = [("left", ctypes.c_long), ("top", ctypes.c_long),
+                        ("right", ctypes.c_long), ("bottom", ctypes.c_long)]
+
+        class _MONITORINFO(ctypes.Structure):
+            _fields_ = [("cbSize", wintypes.DWORD), ("rcMonitor", _RECT),
+                        ("rcWork", _RECT), ("dwFlags", wintypes.DWORD)]
+
+        _PROC = ctypes.WINFUNCTYPE(ctypes.c_int, ctypes.c_void_p, ctypes.c_void_p,
+                                   ctypes.POINTER(_RECT), ctypes.c_void_p)
+        user32.GetMonitorInfoW.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        user32.GetMonitorInfoW.restype = wintypes.BOOL
+        user32.EnumDisplayMonitors.argtypes = [ctypes.c_void_p, ctypes.c_void_p,
+                                               _PROC, ctypes.c_void_p]
+        user32.EnumDisplayMonitors.restype = wintypes.BOOL
+        alanlar: list[tuple[int, int]] = []
+
+        def _geri(hmon, hdc, lprc, lp):
+            mi = _MONITORINFO()
+            mi.cbSize = ctypes.sizeof(_MONITORINFO)
+            if user32.GetMonitorInfoW(hmon, ctypes.byref(mi)):
+                w = int(mi.rcWork.right - mi.rcWork.left)
+                h = int(mi.rcWork.bottom - mi.rcWork.top)
+                if w > 0 and h > 0:
+                    alanlar.append((w, h))
+            return 1
+
+        user32.EnumDisplayMonitors(ctypes.c_void_p(0), ctypes.c_void_p(0),
+                                   _PROC(_geri), ctypes.c_void_p(0))
+        if alanlar:
+            return min(w for w, _ in alanlar), min(h for _, h in alanlar)
+    except Exception:
+        pass
+    return yedek_w, yedek_h
 
 
 # --- renk yardımcıları ------------------------------------------------------
@@ -195,6 +254,21 @@ def yazi_rengi(rgb) -> str:
 def _kisa(metin, uzunluk: int = 48) -> str:
     metin = str(metin).strip().replace("\n", " ")
     return metin if len(metin) <= uzunluk else metin[:uzunluk - 1] + "…"
+
+
+def _log_dondur(dosya: Path, en_buyuk: int = 1_000_000, yedek: int = 2) -> None:
+    """Log dosyası 1 MB'ı geçince .1, .2 ... olarak döndürür."""
+    try:
+        if not dosya.exists() or dosya.stat().st_size <= en_buyuk:
+            return
+        for i in range(yedek - 1, 0, -1):
+            eski = dosya.with_name(f"{dosya.name}.{i}")
+            yeni = dosya.with_name(f"{dosya.name}.{i + 1}")
+            if eski.exists():
+                os.replace(eski, yeni)
+        os.replace(dosya, dosya.with_name(dosya.name + ".1"))
+    except Exception:
+        pass
 
 
 def _kapatma_cercevesi() -> bytes:
@@ -295,8 +369,8 @@ AMBIYANS_MODLAR = [
      "Movie", "Edge frame + dominant color blend"),
     ("muzik", "Müzik", "Çalan sese göre tepki (bas/orta/tiz)",
      "Music", "Reacts to the playing audio (bass/mid/treble)"),
-    ("dune", "Dune", "Arrakis kum paleti; ekran parlaklığına göre",
-     "Dune", "Arrakis sand palette; follows screen brightness"),
+    ("dune", "Dune", "Dune teması sıcak kum paleti; yavaş döngü, ekran parlaklığına göre",
+     "Dune", "Dune theme warm sand palette; slow loop, follows screen brightness"),
     ("ortalama", "Ortalama", "Tüm ekranın ortalama rengi",
      "Average", "Average color of the whole screen"),
     ("baskin", "Baskın", "Ekrandaki en baskın canlı renk",
@@ -625,8 +699,11 @@ class BleKontrol(threading.Thread):
         self._kuyruk: list[tuple] = []
         self._dur = False
         self._birak = False
+        self._ilk_baglanti = True  # ilk denemede "Bağlanıyor…", sonraki tekrarlarda "Bağlantı bekleniyor…" kalır
         self._kapat_istegi = False
         self._kapat_olayi = threading.Event()
+        self._sistem_kapat_olayi = threading.Event()
+        self._uyku_kapat_olayi = threading.Event()
 
         # paylaşılan durum (arayüz okur)
         self.paylasim = {"bagli": False, "metin": "Başlatılıyor…",
@@ -680,6 +757,8 @@ class BleKontrol(threading.Thread):
     # --- arayüz tarafı API --------------------------------------------------
 
     def komut_gonder(self, *komut) -> None:
+        if self._kapat_istegi or self._dur:
+            return
         with self._kilit:
             self._kuyruk.append(komut)
 
@@ -724,6 +803,25 @@ class BleKontrol(threading.Thread):
             self.join(timeout=2.5)
         except Exception:
             pass
+
+    def sistem_kapat(self, zaman_asimi: float = 2.0) -> None:
+        """Windows kapanma bildiriminde: şeridi hemen söndürür ve döngüyü durdurur.
+
+        Kapanma izleyicisinin iş parçacığından çağrılır; yazma tamamlanana kadar
+        (en fazla `zaman_asimi`) senkron bekler.
+        """
+        self._kapat_istegi = True
+        self._sistem_kapat_olayi.clear()
+        with self._kilit:
+            self._kuyruk.append(("sistem_kapat",))
+        self._sistem_kapat_olayi.wait(zaman_asimi)
+
+    def uyku_kapat(self, zaman_asimi: float = 1.5) -> None:
+        """Sistem uykuya girerken şeridi söndürür; uyanınca 'ac' komutuyla geri açılır."""
+        self._uyku_kapat_olayi.clear()
+        with self._kilit:
+            self._kuyruk.append(("uyku_kapat",))
+        self._uyku_kapat_olayi.wait(zaman_asimi)
 
     def paylasim_kopya(self) -> dict:
         with self._kilit:
@@ -884,10 +982,16 @@ class BleKontrol(threading.Thread):
                     continue
 
                 if not dev.connected:
-                    self._durum_yaz(bagli=False, metin="Bağlanıyor…")
+                    # Tekrar denemelerde durum metni "Bağlanıyor…" ↔ "Bağlantı bekleniyor…"
+                    # arasında gidip gelmesin: "Bağlanıyor…" yalnızca ilk denemede görünür.
+                    if self._ilk_baglanti:
+                        self._durum_yaz(bagli=False, metin="Bağlanıyor…")
                     try:
-                        await dev.connect(timeout=5.0)
+                        # Tarama/bağlanma Windows BLE yığınında takılırsa işçi sonsuza
+                        # dek beklemesin: tüm deneme 25 sn ile sınırlı.
+                        await asyncio.wait_for(dev.connect(timeout=5.0), timeout=25.0)
                     except Exception as e:
+                        self._ilk_baglanti = False
                         self._durum_yaz(bagli=False, metin="Bağlantı bekleniyor…")
                         self._log(T(f"Bağlanamadı: {_kisa(e, 70)}",
                                     f"Could not connect: {_kisa(e, 70)}"))
@@ -898,6 +1002,7 @@ class BleKontrol(threading.Thread):
                         continue
                     if self._birak:
                         continue
+                    self._ilk_baglanti = True
                     self._durum_yaz(bagli=True, metin="Bağlandı")
                     self._log(T(f"Bağlandı: {dev.address}", f"Connected: {dev.address}"))
                     try:
@@ -1104,6 +1209,21 @@ class BleKontrol(threading.Thread):
             self._yazim += 1
             self._yayin_rgb((0, 0, 0))
             self._kapat_olayi.set()
+        elif ad in ("sistem_kapat", "uyku_kapat"):
+            # Windows kapanma/uyku: ışığı söndür; kapanmada döngüyü de bitir.
+            self.kapali = True
+            self._ekran_kapat()
+            try:
+                await self._yaz(dev, _kapatma_cercevesi())
+            except Exception:
+                pass
+            self._yazim += 1
+            self._yayin_rgb((0, 0, 0))
+            if ad == "sistem_kapat":
+                self._dur = True
+                self._sistem_kapat_olayi.set()
+            else:
+                self._uyku_kapat_olayi.set()
         elif ad == "ac":
             self.kapali = False
             await self._tam_uygula(dev)
@@ -1743,6 +1863,139 @@ class Kaydirak(tk.Canvas):
 
 # --- uygulama ----------------------------------------------------------------
 
+class SistemKapanmaIzleyici:
+    """Gizli üst düzey pencere: Windows kapanırken/uyurken/uyanırken haber verir.
+
+    - WM_ENDSESSION (bilgisayarı kapatma / oturumu kapatma) -> cb("kapanma")
+    - PBT_APMSUSPEND (uyku)                                 -> cb("uyku")
+    - PBT_APMRESUMEAUTOMATIC / PBT_APMRESUMESUSPEND         -> cb("uyanis")
+    """
+
+    WM_CLOSE = 0x0010
+    WM_DESTROY = 0x0002
+    WM_QUERYENDSESSION = 0x0011
+    WM_ENDSESSION = 0x0016
+    WM_DISPLAYCHANGE = 0x007E
+    WM_POWERBROADCAST = 0x0218
+    PBT_APMSUSPEND = 0x0004
+    PBT_APMRESUMESUSPEND = 0x0007
+    PBT_APMRESUMEAUTOMATIC = 0x0012
+
+    def __init__(self, cb, log):
+        self.cb = cb
+        self._log = log
+        self._hwnd = None
+        self._wndproc = None
+        self._thread = None
+
+    def basla(self) -> None:
+        self._thread = threading.Thread(target=self._calis, name="glowdeck-kapanma", daemon=True)
+        self._thread.start()
+
+    def durdur(self) -> None:
+        try:
+            if self._hwnd:
+                ctypes.windll.user32.PostMessageW(self._hwnd, self.WM_CLOSE, 0, 0)
+        except Exception:
+            pass
+
+    def _calis(self) -> None:
+        try:
+            from ctypes import wintypes
+            user32 = ctypes.windll.user32
+            kernel32 = ctypes.windll.kernel32
+            WNDPROC = ctypes.WINFUNCTYPE(
+                ctypes.c_longlong, wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM
+            )
+
+            class WNDCLASSW(ctypes.Structure):
+                _fields_ = [
+                    ("style", wintypes.UINT),
+                    ("lpfnWndProc", WNDPROC),
+                    ("cbClsExtra", ctypes.c_int),
+                    ("cbWndExtra", ctypes.c_int),
+                    ("hInstance", wintypes.HINSTANCE),
+                    ("hIcon", wintypes.HICON),
+                    ("hCursor", wintypes.HANDLE),
+                    ("hbrBackground", wintypes.HBRUSH),
+                    ("lpszMenuName", wintypes.LPCWSTR),
+                    ("lpszClassName", wintypes.LPCWSTR),
+                ]
+
+            user32.DefWindowProcW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            user32.DefWindowProcW.restype = ctypes.c_longlong
+            user32.CreateWindowExW.argtypes = [
+                wintypes.DWORD, wintypes.LPCWSTR, wintypes.LPCWSTR, wintypes.DWORD,
+                ctypes.c_int, ctypes.c_int, ctypes.c_int, ctypes.c_int,
+                wintypes.HWND, wintypes.HMENU, wintypes.HINSTANCE, wintypes.LPVOID,
+            ]
+            user32.CreateWindowExW.restype = wintypes.HWND
+            user32.RegisterClassW.argtypes = [ctypes.c_void_p]
+            user32.DestroyWindow.argtypes = [wintypes.HWND]
+            user32.PostMessageW.argtypes = [wintypes.HWND, wintypes.UINT, wintypes.WPARAM, wintypes.LPARAM]
+            user32.PostQuitMessage.argtypes = [ctypes.c_int]
+            user32.GetMessageW.argtypes = [ctypes.c_void_p, wintypes.HWND, wintypes.UINT, wintypes.UINT]
+            user32.GetMessageW.restype = ctypes.c_int
+            user32.TranslateMessage.argtypes = [ctypes.c_void_p]
+            user32.DispatchMessageW.argtypes = [ctypes.c_void_p]
+            user32.DispatchMessageW.restype = ctypes.c_longlong
+            kernel32.GetModuleHandleW.restype = wintypes.HMODULE
+
+            def wndproc(hwnd, msg, wp, lp):
+                try:
+                    if msg == self.WM_QUERYENDSESSION:
+                        # Kapanma/session kapanışı onaylanmadan hemen önce söndür:
+                        # BLE radyosu ve süreç hâlâ ayakta, ~5 sn süre var.
+                        self.cb("kapanma")
+                        return 1
+                    if msg == self.WM_ENDSESSION:
+                        if wp:
+                            self.cb("kapanma")  # yedek (idempotent)
+                        return 0
+                    if msg == self.WM_DISPLAYCHANGE:
+                        # Monitör çözünürlüğü/yerleşimi değişti: arayüzü yeniden sığdır.
+                        self.cb("ekran")
+                        return 0
+                    if msg == self.WM_POWERBROADCAST:
+                        if wp == self.PBT_APMSUSPEND:
+                            self.cb("uyku")
+                            return 1
+                        if wp in (self.PBT_APMRESUMEAUTOMATIC, self.PBT_APMRESUMESUSPEND):
+                            self.cb("uyanis")
+                            return 1
+                    if msg == self.WM_CLOSE:
+                        user32.DestroyWindow(hwnd)
+                        return 0
+                    if msg == self.WM_DESTROY:
+                        user32.PostQuitMessage(0)
+                        return 0
+                except Exception:
+                    pass
+                return user32.DefWindowProcW(hwnd, msg, wp, lp)
+
+            self._wndproc = WNDPROC(wndproc)
+            hinst = kernel32.GetModuleHandleW(None)
+            sinif = f"GlowDeckKapanma_{os.getpid()}"
+            wc = WNDCLASSW()
+            wc.lpfnWndProc = self._wndproc
+            wc.hInstance = hinst
+            wc.lpszClassName = sinif
+            user32.RegisterClassW(ctypes.byref(wc))
+            hwnd = user32.CreateWindowExW(0, sinif, "GlowDeckKapanma", 0, 0, 0, 0, 0,
+                                          None, None, hinst, None)
+            if not hwnd:
+                self._log(T("Kapanma izleyicisi kurulamadı", "Could not start shutdown watcher"))
+                return
+            self._hwnd = hwnd
+            msg = wintypes.MSG()
+            while user32.GetMessageW(ctypes.byref(msg), None, 0, 0) > 0:
+                user32.TranslateMessage(ctypes.byref(msg))
+                user32.DispatchMessageW(ctypes.byref(msg))
+        except Exception as e:
+            self._log(T(f"Kapanma izleyici hatası: {_kisa(e, 60)}",
+                        f"Shutdown watcher error: {_kisa(e, 60)}"))
+
+
 class KontrolUygulamasi:
     def __init__(self, root: tk.Tk):
         self.root = root
@@ -1864,6 +2117,7 @@ class KontrolUygulamasi:
 
         self._efekt_etiketleri, self._efekt_esle = efekt_listesi()
         self._kur_arayuz()
+        self._ekrana_sigdir()
 
         # kasa ışıkları sürücüsü: şeridin canlı rengini OpenRGB üzerinden kasa LED'lerine yazar
         self.kasa = kasa_mod.KasaIsik(log_cb=self._log_yaz,
@@ -1882,6 +2136,16 @@ class KontrolUygulamasi:
         self.ble = BleKontrol(self._mac_oku(), self._ble_baslangic(), log_cb=self._log_yaz,
                               kasa=self.kasa, cevre=self.cevre)
         self.ble.start()
+
+        # Windows kapanma / uyku / uyanma / ekran değişimi bildirimleri
+        self._sistem_kilit = threading.Lock()
+        self._sistem_kapaniyor = False
+        self._uyku_on_kapali = False
+        self._uyku_kasa_kapali = False
+        self._uyku_cevre_kapali = False
+        self._uyku_son_rgb = (0, 0, 0)
+        self._kapanma_izleyici = SistemKapanmaIzleyici(self._sistem_olayi, self._log_yaz)
+        self._kapanma_izleyici.basla()
 
         # X düğmesi uygulamayı kapatmaz: pencere tepsiye küçülür, LED kontrolü arka planda sürer
         self.root.protocol("WM_DELETE_WINDOW", self.pencereyi_gizle)
@@ -1982,6 +2246,7 @@ class KontrolUygulamasi:
         try:
             with self._log_kilit:
                 self._son_mesaj = str(mesaj)
+                _log_dondur(LOG_DOSYA)
             with open(LOG_DOSYA, "a", encoding="utf-8") as f:
                 f.write(f"{time.strftime('%Y-%m-%d %H:%M:%S')}  {mesaj}\n")
         except Exception:
@@ -2015,10 +2280,10 @@ class KontrolUygulamasi:
 
     def _kart(self, ebeveyn, baslik: str, sag: str | None = None):
         dis = YuvarlakKart(ebeveyn, bg=BG, dolgu=CARD, cizgi=BORDER, yaricap=16,
-                           ic_bosluk=(16, 13))
+                           ic_bosluk=(15, 10))
         ic = dis.ic
         ust = tk.Frame(ic, bg=CARD)
-        ust.pack(fill="x", pady=(0, S(8)))
+        ust.pack(fill="x", pady=(0, S(6)))
         tk.Label(ust, text=baslik.upper(), bg=CARD, fg=TITLE,
                  font=f_g(9, True)).pack(side="left")
         if sag:
@@ -2185,13 +2450,92 @@ class KontrolUygulamasi:
         self._pencere_gen = gen
         self._pencere_yuk = yuk
 
+    def _durum_dugmelerini_yenile(self) -> None:
+        """Arayüz yeniden kurulduktan sonra durum düğmelerini günceller."""
+        self._guc_butonu_guncelle()
+        self._kasa_butonlari_guncelle()
+        self._cevre_butonlari_guncelle()
+        if getattr(self, "ble", None) is not None:
+            self._ekran_arayuz_guncelle()
+        self._yon_dugmelerini_guncelle()
+        self._tema_secimi_guncelle()
+        self._amb_dugmelerini_guncelle()
+        self._amb_arayuz_guncelle()
+        self._playlist_dugmesini_guncelle()
+        self._guncelleme_arayuz_guncelle()
+        try:
+            self.lbl_efekt_hiz.config(text=str(self.efekt_hiz))
+            self.lbl_tema_hiz.config(text=f"{self.tema_hiz:.2f}×")
+        except Exception:
+            pass
+
+    def _ekrana_sigdir(self) -> None:
+        """Pencere en küçük ekranın çalışma alanına sığmıyorsa arayüzü orantılı küçültür.
+
+        Önce normal ölçekle kurulur, gerekli boyut ölçülür; en küçük monitörün
+        çalışma alanına sığmıyorsa OLCEK (piksel + yazı boyutları) düşürülüp
+        arayüz yeniden kurulur. Böylece 1920x1080 gibi ekranlarda da taşmaz.
+        """
+        global OLCEK
+        w, h = _ekran_work_alani(self.root.winfo_screenwidth(),
+                                 self.root.winfo_screenheight())
+        for _tur in range(3):
+            try:
+                self.root.update_idletasks()
+                req_w = self.root.winfo_reqwidth() + S(6)
+                req_h = self.root.winfo_reqheight() + S(6)
+                # Kompakt hedef: 1080p ekranda bile pencere çalışma alanının
+                # en fazla ~%80'i kadar yüksek olsun (neredeyse tam ekran olmasın).
+                hedef_h = min(h - 20, int(h * 0.80))
+                fit = min(1.0, (w - 24) / max(1, req_w), hedef_h / max(1, req_h))
+                if fit >= 0.985:
+                    return
+                yeni = max(0.50, OLCEK * fit)
+                if yeni >= OLCEK * 0.999:
+                    return
+                OLCEK = yeni
+            except Exception:
+                return
+            self._arayuzu_yeniden_kur()
+            self._log_yaz(T(f"Arayüz ekrana sığdırıldı: %{int(round(OLCEK * 100))}",
+                            f"UI fitted to screen: {int(round(OLCEK * 100))}%"))
+
+    def _arayuzu_yeniden_kur(self) -> None:
+        """Arayüzü mevcut OLCEK ölçeğiyle baştan kurar (dil değişimi / ekrana sığdırma)."""
+        try:
+            for eski in self.root.winfo_children():
+                try:
+                    eski.destroy()
+                except Exception:
+                    pass
+            self._efekt_etiketleri, self._efekt_esle = efekt_listesi()
+            self._son_mesaj = T("Hazır", "Ready")
+            self._son_canli = None
+            self._son_canli_mod = None
+            self._son_baglanti_metni = None
+            self._son_baglanti_rengi = None
+            self._son_amb_metni = None
+            self._son_ekran_metni = None
+            self._son_kasa_metin = None
+            self._son_kasa_nokta = None
+            self._son_cevre_metin = None
+            self._son_cevre_nokta = None
+            self.root.minsize(1, 1)
+            self.root.maxsize(self.root.winfo_screenwidth(), self.root.winfo_screenheight())
+            self._stil_kur()
+            self._kur_arayuz()
+            self._durum_dugmelerini_yenile()
+            self.root.update_idletasks()
+        except Exception:
+            pass
+
     # --- sahne çubuğu -------------------------------------------------------
 
     def _kur_sahne_cubugu(self, ebeveyn) -> None:
         """Başlığın altında tek satır: hazır + kayıtlı sahne düğmeleri, kaydet ve liste."""
         dis = YuvarlakKart(ebeveyn, bg=BG, dolgu=CARD, cizgi=BORDER, yaricap=16,
                            ic_bosluk=(16, 9))
-        dis.pack(fill="x", padx=S(20), pady=(0, S(10)))
+        dis.pack(fill="x", padx=S(20), pady=(0, S(8)))
         ic = dis.ic
         tk.Label(ic, text=T("SAHNELER", "SCENES"), bg=CARD, fg=TITLE,
                  font=f_g(9, True)).pack(side="left", padx=(0, S(10)))
@@ -2221,7 +2565,7 @@ class KontrolUygulamasi:
         dis, ic = self._kart(ebeveyn, T("Işık", "Light"),
                              T("aç / kapat · parlaklık · kasa, klavye, fare RGB",
                                "on / off · brightness · case, keyboard, mouse RGB"))
-        dis.pack(fill="x", pady=(0, S(10)))
+        dis.pack(fill="x", pady=(0, S(8)))
         satir = tk.Frame(ic, bg=CARD)
         satir.pack(fill="x")
         self.btn_guc = Dugme(satir, metin=T("Işıkları Kapat", "Turn Lights Off"),
@@ -2245,7 +2589,7 @@ class KontrolUygulamasi:
 
         # kasa ışıkları (OpenRGB): durum + aç/kapat + şeridi takip et
         kasa_satir = tk.Frame(ic, bg=CARD)
-        kasa_satir.pack(fill="x", pady=(S(10), 0))
+        kasa_satir.pack(fill="x", pady=(S(8), 0))
         self.kasa_pil = Pil(kasa_satir, bg=CARD, yukseklik=30, genislik=None, nokta=True,
                             font=f_g(8, True), dolgu=CARD2, yazi=FG, kenar=BORDER,
                             metin=T("Kasa · Aranıyor…", "Case · Searching…"))
@@ -2310,10 +2654,10 @@ class KontrolUygulamasi:
     def _kur_renk_karti(self, ebeveyn) -> None:
         dis, ic = self._kart(ebeveyn, T("Renk", "Color"),
                              T("RGB 0-255 · hazır palet", "RGB 0-255 · quick palette"))
-        dis.pack(fill="x", pady=(0, S(10)))
+        dis.pack(fill="x", pady=(0, S(8)))
 
         ust = tk.Frame(ic, bg=CARD)
-        ust.pack(fill="x", pady=(0, S(8)))
+        ust.pack(fill="x", pady=(0, S(6)))
         self.statik_tuval = tk.Canvas(ust, width=S(74), height=S(50), bg=CARD,
                                       highlightthickness=0, bd=0)
         self.statik_tuval.pack(side="left")
@@ -2351,7 +2695,7 @@ class KontrolUygulamasi:
 
         # hazır renkler (yuvarlak köşeli kartlar)
         palet = tk.Frame(ic, bg=CARD)
-        palet.pack(fill="x", pady=(S(10), 0))
+        palet.pack(fill="x", pady=(S(8), 0))
         for i, (ad, renk) in enumerate(HAZIR_RENKLER):
             r, c = divmod(i, 5)
             palet.columnconfigure(c, weight=1, uniform="palet")
@@ -2402,7 +2746,7 @@ class KontrolUygulamasi:
         dis, ic = self._kart(ebeveyn, T("Cihaz efektleri", "Device effects"),
                              T(f"şeridin kendi modları · {len(EFEKT_ADLARI)} çalışan",
                                f"strip's built-in modes · {len(EFEKT_ADLARI)} working"))
-        dis.pack(fill="x", pady=(0, S(10)))
+        dis.pack(fill="x", pady=(0, S(8)))
 
         satir = tk.Frame(ic, bg=CARD)
         satir.pack(fill="x")
@@ -2414,7 +2758,7 @@ class KontrolUygulamasi:
         self._efekt_etiketi_ayarla(self._efekt_aktif)
 
         satir2 = tk.Frame(ic, bg=CARD)
-        satir2.pack(fill="x", pady=(S(10), 0))
+        satir2.pack(fill="x", pady=(S(8), 0))
         tk.Label(satir2, text=T("Hız", "Speed"), bg=CARD, fg=MUTED, font=f_g(9)).pack(side="left")
         self.kay_efekt_hiz = Kaydirak(satir2, 0, 100, self.efekt_hiz, 1,
                                       komut=self._efekt_hiz_degisti, renk="#ffb454",
@@ -2437,9 +2781,9 @@ class KontrolUygulamasi:
         self.btn_yon_ileri.pack(side="left")
         self._yon_dugmelerini_guncelle()
 
-        tk.Label(ic, text=T("Efektler şeridin kendi hafızasında çalışır. Renk ve parlaklık onları da etkiler.",
-                            "Effects run from the strip's own memory. Color and brightness also affect them."),
-                 bg=CARD, fg=DIM, font=f_g(8), anchor="w").pack(fill="x", pady=(S(8), 0))
+        _ipucu_ekle(self.cmb_efekt,
+                    T("Efektler şeridin kendi hafızasında çalışır. Renk ve parlaklık onları da etkiler.",
+                      "Effects run from the strip's own memory. Color and brightness also affect them."))
 
     # --- Ekrandan otomatik renk kartı --------------------------------------
 
@@ -2469,7 +2813,7 @@ class KontrolUygulamasi:
                     T("Tüm ekranın en baskın canlı rengi", "Most dominant vivid color of the whole screen"))
 
         alt = tk.Frame(ic, bg=CARD)
-        alt.pack(fill="x", pady=(S(10), 0))
+        alt.pack(fill="x", pady=(S(8), 0))
         self.btn_ekran_takip = Dugme(alt, metin=T("▶ Ekranı Takip Et", "▶ Track Screen"),
                                      komut=self._ekran_takip_degistir,
                                      bg=CARD, renk=ACCENT, hover=ACCENT_HOVER, yazi=ACCENT_YAZI,
@@ -2479,15 +2823,12 @@ class KontrolUygulamasi:
                                         font=f_g(9))
         self.lbl_ekran_durum.pack(side="right")
         _ipucu_ekle(self.btn_ekran_takip,
-                    T("Seçili kaynağın en baskın canlı rengini bulup şeridi otomatik günceller",
-                      "Finds the most dominant vivid color of the selected source and updates the strip"))
-
-        tk.Label(ic, text=T("Ekranda en çok alan kaplayan canlı rengi bulur, yumuşak geçişle şeride yazar. "
-                            "Renk, tema ya da efekt seçince takip durur.",
-                            "Finds the vivid color covering the most area on screen and blends it onto the strip "
-                            "smoothly. Tracking stops when you pick a color, theme or effect."),
-                 bg=CARD, fg=DIM, font=f_g(8), anchor="w", justify="left",
-                 wraplength=S(400)).pack(fill="x", pady=(S(8), 0))
+                    T("Seçili kaynağın en baskın canlı rengini bulup şeridi otomatik günceller. "
+                      "Ekranda en çok alan kaplayan canlı rengi bulur, yumuşak geçişle şeride yazar; "
+                      "renk, tema ya da efekt seçince takip durur.",
+                      "Finds the most dominant vivid color of the selected source and updates the strip. "
+                      "It blends the vivid color covering the most area smoothly onto the strip; "
+                      "tracking stops when you pick a color, theme or effect."))
         self._ekran_arayuz_guncelle()
 
     # --- Temalar kartı ------------------------------------------------------
@@ -2496,7 +2837,7 @@ class KontrolUygulamasi:
         dis, ic = self._kart(ebeveyn, T("Temalar", "Themes"),
                              T("PC'den canlı animasyon · birine tıkla",
                                "live animation from PC · click one"))
-        dis.pack(fill="x", pady=(0, S(10)))
+        dis.pack(fill="x", pady=(0, S(8)))
 
         izgara = tk.Frame(ic, bg=CARD)
         izgara.pack(fill="x")
@@ -2506,13 +2847,13 @@ class KontrolUygulamasi:
             r, c = divmod(idx, 2)
             izgara.columnconfigure(c, weight=1, uniform="tema")
             tile = YuvarlakKart(izgara, bg=CARD, dolgu=CARD2, cizgi=BORDER, yaricap=14,
-                                ic_bosluk=(12, 10))
+                                ic_bosluk=(10, 7))
             tile.grid(row=r, column=c, sticky="nsew",
                       padx=(0 if c == 0 else S(8), 0),
-                      pady=(0 if r == 0 else S(8), 0))
+                      pady=(0 if r == 0 else S(6), 0))
             tit = tile.ic
-            cv = tk.Canvas(tit, width=S(120), height=S(34), bg=CARD2, highlightthickness=0, bd=0)
-            cv.pack(fill="x", pady=(0, S(6)))
+            cv = tk.Canvas(tit, width=S(110), height=S(28), bg=CARD2, highlightthickness=0, bd=0)
+            cv.pack(fill="x", pady=(0, S(4)))
             self._tema_tuvalleri.append((cv, tema["renkler"]))
             cv.bind("<Configure>", lambda e, c_=cv, r_=tema["renkler"]: _gradyan_ciz(c_, r_))
 
@@ -2526,7 +2867,7 @@ class KontrolUygulamasi:
                                font=f_g(8))
             lbl_alt.pack(fill="x", pady=(0, S(2)))
             lbl_ac = tk.Label(tit, text=tema_ac, bg=CARD2, fg=MUTED, anchor="w",
-                              justify="left", wraplength=S(238), font=f_g(8))
+                              justify="left", wraplength=S(190), font=f_g(8))
             lbl_ac.pack(fill="x")
             for parca in (tile, tile._cv, tit, cv, lbl_ad, lbl_alt, lbl_ac):
                 parca.bind("<Button-1>", lambda e, tid=tema["id"]: self._tema_sec(tid))
@@ -2535,7 +2876,7 @@ class KontrolUygulamasi:
             self._tema_kutulari[tema["id"]] = tile
 
         alt = tk.Frame(ic, bg=CARD)
-        alt.pack(fill="x", pady=(S(10), 0))
+        alt.pack(fill="x", pady=(S(8), 0))
         self.btn_tema_durdur = Dugme(alt, metin=T("■ Sabit renge dön", "■ Back to solid color"),
                                      komut=self._tema_durdur,
                                      bg=CARD, renk=CARD2, hover=CARD3, yazi=FG, kenar=BORDER,
@@ -2576,7 +2917,7 @@ class KontrolUygulamasi:
         self._amb_dugmelerini_guncelle()
 
         alt = tk.Frame(ic, bg=CARD)
-        alt.pack(fill="x", pady=(S(10), 0))
+        alt.pack(fill="x", pady=(S(8), 0))
         self.btn_amb_baslat = self._dugme(alt, T("▶ Başlat", "▶ Start"), self._amb_baslat,
                                           birincil=True, yukseklik=36, px=18)
         self.btn_amb_baslat.pack(side="left")
@@ -2594,11 +2935,11 @@ class KontrolUygulamasi:
                                       font=f_g(9))
         self.lbl_amb_durum.pack(side="left")
 
-        tk.Label(ic, text=T("Başlatınca bu pencere şeridi arka plan ambiyansına devreder. Bir renge ya da temaya dokununca geri alır.",
-                            "When started, this window hands the strip over to background ambience. "
-                            "Touching a color or theme takes it back."),
-                 bg=CARD, fg=DIM, font=f_g(8), anchor="w",
-                 justify="left", wraplength=S(440)).pack(fill="x", pady=(S(8), 0))
+        _ipucu_ekle(self.btn_amb_baslat,
+                    T("Başlatınca bu pencere şeridi arka plan ambiyansına devreder. "
+                      "Bir renge ya da temaya dokununca geri alır.",
+                      "When started, this window hands the strip over to background ambience. "
+                      "Touching a color or theme takes it back."))
         self._amb_arayuz_guncelle()
 
     # --- renk / ışık olayları ----------------------------------------------
@@ -4075,7 +4416,7 @@ class KontrolUygulamasi:
             return
         try:
             menu = self._tepsi_menusu()
-            self._tepsi = pystray.Icon("mrstar_kontrol", gorsel,
+            self._tepsi = pystray.Icon("glowdeck_kontrol", gorsel,
                                        T("GlowDeck", "GlowDeck"), menu)
             threading.Thread(target=self._tepsi.run, name="mrstar-tepsi", daemon=True).start()
         except Exception as e:
@@ -4170,6 +4511,11 @@ class KontrolUygulamasi:
                     self._guc_degistir()
                 elif istek == "guncelleme_denetle":
                     self._guncelleme_denetle(elle=True)
+                elif istek == "ekran_yenile":
+                    try:
+                        self.root.after(350, self._ekran_degisti)
+                    except Exception:
+                        pass
                 elif istek == "cikis":
                     self.cikis()
         except queue.Empty:
@@ -4182,6 +4528,120 @@ class KontrolUygulamasi:
         except Exception:
             pass
 
+    def _sistem_olayi(self, olay: str) -> None:
+        """Kapanma izleyicisinden (ayrı iş parçacığı) çağrılır:
+        'kapanma' | 'uyku' | 'uyanis' | 'ekran'.
+
+        Tk nesnelerine dokunmaz; BLE/kasa/çevre işçilerini kendi yöntemleriyle yönetir.
+        """
+        try:
+            if olay == "ekran":
+                self._ui_kuyruk.put("ekran_yenile")
+                return
+            if olay == "kapanma":
+                with self._sistem_kilit:
+                    if self._sistem_kapaniyor:
+                        return  # WM_QUERYENDSESSION + WM_ENDSESSION: yalnızca bir kez
+                    self._sistem_kapaniyor = True
+                self._log_yaz(T("Kapanma sinyali: ışıklar kapatılıyor",
+                                "Shutdown signal: turning lights off"))
+                # Üç kapatmayı paralel yürüt: sorgu oturumunda ~5 sn var, bütçe ~1.8 sn.
+                isler = (
+                    lambda: self.ble.sistem_kapat(1.3),
+                    lambda: self.kasa.durdur(kapat=True, bekle=0.4),
+                    lambda: self.cevre.durdur(kapat=True, bekle=0.4),
+                )
+                iplikler = []
+                for is_ in isler:
+                    def _calistir(f=is_):
+                        try:
+                            f()
+                        except Exception:
+                            pass
+                    t = threading.Thread(target=_calistir, daemon=True)
+                    t.start()
+                    iplikler.append(t)
+                bitis = time.time() + 1.8
+                for t in iplikler:
+                    t.join(max(0.0, bitis - time.time()))
+            elif olay == "uyku":
+                with self._sistem_kilit:
+                    self._uyku_on_kapali = (bool(getattr(self.ble, "kapali", False))
+                                            or not bool(getattr(self, "acik", True)))
+                # Uyku öncesi rengi hatırla; uyanınca kasa/çevre aynı renge dönsün.
+                try:
+                    p = self.ble.paylasim_kopya()
+                    self._uyku_son_rgb = tuple(p.get("son_rgb") or self._rgb)
+                except Exception:
+                    self._uyku_son_rgb = tuple(self._rgb)
+                try:
+                    if getattr(self, "kasa", None) is not None and bool(getattr(self.kasa, "kasa_acik", False)):
+                        self.kasa.guc_ayarla(False)
+                        self._uyku_kasa_kapali = True
+                except Exception:
+                    pass
+                try:
+                    if getattr(self, "cevre", None) is not None:
+                        self.cevre.renk_gonder((0, 0, 0))
+                        self._uyku_cevre_kapali = True
+                except Exception:
+                    pass
+                self._log_yaz(T("Uyku öncesi ışıklar kapatıldı", "Lights turned off before sleep"))
+                try:
+                    # wndproc'u fazla bloklamadan (≤0.45 sn) şeridi söndür.
+                    self.ble.uyku_kapat(0.45)
+                except Exception:
+                    pass
+            elif olay == "uyanis":
+                self._log_yaz(T("Sistem uyandı: ışıklar geri açılıyor",
+                                "System resumed: restoring lights"))
+                try:
+                    if getattr(self, "_uyku_kasa_kapali", False):
+                        self._uyku_kasa_kapali = False
+                        self.kasa.guc_ayarla(True)
+                        self.kasa.renk_gonder(self._uyku_son_rgb)
+                except Exception:
+                    pass
+                try:
+                    if getattr(self, "_uyku_cevre_kapali", False):
+                        self._uyku_cevre_kapali = False
+                        self.cevre.renk_gonder(self._uyku_son_rgb)
+                except Exception:
+                    pass
+                # Ambiyans modundaysa (bırakılmış) veya kullanıcı ışıkları kapatmışsa açma.
+                if not getattr(self, "_uyku_on_kapali", False) and not self.ble.birak_mi():
+                    self.ble.komut_gonder("ac")
+        except Exception:
+            pass
+
+    def _ekran_degisti(self) -> None:
+        """Monitör düzeni/çözünürlüğü değişince arayüzü yeniden ölçekleyip sığdırır."""
+        if self._cikis_yapiliyor:
+            return
+        global OLCEK
+        try:
+            x, y = self.root.winfo_x(), self.root.winfo_y()
+        except Exception:
+            x = y = None
+        try:
+            OLCEK = _DPI_OLCEK
+            self._arayuzu_yeniden_kur()
+            self._ekrana_sigdir()
+            self._koyu_baslik_cubugu()
+            if x is not None:
+                try:
+                    sw = self.root.winfo_screenwidth()
+                    sh = self.root.winfo_screenheight()
+                    x = max(0, min(x, sw - int(getattr(self, "_pencere_gen", 0) or 0)))
+                    y = max(0, min(y, sh - int(getattr(self, "_pencere_yuk", 0) or 0)))
+                    self.root.geometry(f"+{x}+{y}")
+                except Exception:
+                    pass
+            self._log_yaz(T("Ekran düzeni değişti: arayüz yeniden sığdırıldı",
+                            "Display layout changed: UI re-fitted"))
+        except Exception:
+            pass
+
     def _dili_degistir(self) -> None:
         """TR ↔ EN: dili kaydeder ve tüm arayüzü seçili dille yeniden kurar."""
         yeni = "en" if diller.dil_secili() == "tr" else "tr"
@@ -4191,42 +4651,8 @@ class KontrolUygulamasi:
     def _dili_yenile(self) -> None:
         try:
             self.root.title(T("GlowDeck", "GlowDeck"))
-            for w in self.root.winfo_children():
-                try:
-                    w.destroy()
-                except Exception:
-                    pass
-            self._efekt_etiketleri, self._efekt_esle = efekt_listesi()
-            self._son_mesaj = T("Hazır", "Ready")
-            self._son_canli = None
-            self._son_canli_mod = None
-            self._son_baglanti_metni = None
-            self._son_baglanti_rengi = None
-            self._son_amb_metni = None
-            self._son_ekran_metni = None
-            self._son_kasa_metin = None
-            self._son_kasa_nokta = None
-            self._son_cevre_metin = None
-            self._son_cevre_nokta = None
-            self.root.minsize(1, 1)
-            self.root.maxsize(self.root.winfo_screenwidth(), self.root.winfo_screenheight())
-            self._kur_arayuz()
-            self._guc_butonu_guncelle()
-            self._kasa_butonlari_guncelle()
-            self._cevre_butonlari_guncelle()
-            self._ekran_arayuz_guncelle()
-            self._yon_dugmelerini_guncelle()
-            self._tema_secimi_guncelle()
-            self._amb_dugmelerini_guncelle()
-            self._amb_arayuz_guncelle()
-            self._playlist_dugmesini_guncelle()
-            self._guncelleme_arayuz_guncelle()
-            try:
-                self.lbl_efekt_hiz.config(text=str(self.efekt_hiz))
-                self.lbl_tema_hiz.config(text=f"{self.tema_hiz:.2f}×")
-            except Exception:
-                pass
-            self.root.update_idletasks()
+            self._arayuzu_yeniden_kur()
+            self._ekrana_sigdir()
             self._koyu_baslik_cubugu()
             # tepsi menüsünü yeni dile göre güncelle
             if self._tepsi is not None:
@@ -4271,6 +4697,10 @@ class KontrolUygulamasi:
             return
         self._cikis_yapiliyor = True
         self._log_yaz(T("Çıkış: ışıklar kapatılıyor", "Exit: turning lights off"))
+        try:
+            self._kapanma_izleyici.durdur()
+        except Exception:
+            pass
         try:
             self._kisayollari_durdur()
         except Exception:
@@ -4529,7 +4959,7 @@ def _tek_ornek_mutex():
 
 
 def main() -> None:
-    global OLCEK
+    global OLCEK, _DPI_OLCEK
     # dil: --dil/--lang > language.txt (kurulum) > Windows arayüz dili
     diller.baslat(ROOT, sys.argv[1:])
     # Çalışan kontrol penceresine "tamamen çık" sinyali (LED söndürülür)
@@ -4577,6 +5007,7 @@ def main() -> None:
         OLCEK = max(1.0, min(3.0, kok.winfo_fpixels("1i") / 96.0))
     except Exception:
         OLCEK = 1.0
+    _DPI_OLCEK = OLCEK
     KontrolUygulamasi(kok)
     kok.mainloop()
 
