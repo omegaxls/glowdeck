@@ -343,17 +343,97 @@ def openrgb_yolu() -> Path | None:
 
 
 def port_acik(host: str = OPENRGB_HOST, port: int = OPENRGB_PORT, ms: float = 0.6) -> bool:
+    """OpenRGB SDK sunucusu gerçek el sıkışmayla yanıt veriyor mu?
+
+    Çıplak TCP bağlanıp kapatmak OpenRGB'nin sunucu iş parçacığını bozabiliyor
+    ("recv_select failed receiving magic, closing listener"); bu yüzden ORGB
+    paketi gönderilip controllerCount yanıtı beklenir.
+    """
     try:
-        with socket.create_connection((host, port), timeout=ms):
-            return True
+        with socket.create_connection((host, port), timeout=ms) as s:
+            s.settimeout(max(0.05, ms))
+            s.sendall(_paket(TIP["protocolVersion"], struct.pack("<I", PROTOKOL), 0))
+            s.sendall(_paket(TIP["controllerCount"], b"", 0))
+            baslik = s.recv(16)
+            return len(baslik) >= 4 and baslik[:4] == b"ORGB"
     except OSError:
         return False
+
+
+def _openrgb_pidleri() -> list[int]:
+    """Çalışan OpenRGB.exe süreçlerinin PID'lerini döndürür (tasklist)."""
+    try:
+        r = subprocess.run(
+            ["tasklist", "/FI", "IMAGENAME eq OpenRGB.exe", "/FO", "CSV", "/NH"],
+            capture_output=True, text=True, errors="ignore",
+            creationflags=CREATE_NO_WINDOW, timeout=6)
+    except Exception:
+        return []
+    pids: list[int] = []
+    for satir in (r.stdout or "").splitlines():
+        satir = satir.strip()
+        if not satir.lower().startswith('"openrgb.exe"'):
+            continue
+        parcalar = satir.split('","')
+        if len(parcalar) >= 2:
+            try:
+                pids.append(int(parcalar[1].strip('"')))
+            except ValueError:
+                pass
+    return pids
+
+
+def _port_dinleyen_pid(port: int = OPENRGB_PORT) -> int | None:
+    """Portu dinleyen sürecin PID'i (takılmış OpenRGB sunucusunu bulmak için)."""
+    try:
+        r = subprocess.run(
+            ["netstat", "-ano", "-p", "tcp"], capture_output=True, text=True,
+            errors="ignore", creationflags=CREATE_NO_WINDOW, timeout=6)
+    except Exception:
+        return None
+    for satir in (r.stdout or "").splitlines():
+        parcalar = satir.split()
+        if (len(parcalar) >= 5 and parcalar[0].upper() == "TCP"
+                and parcalar[1].endswith(f":{port}")
+                and parcalar[2] == "0.0.0.0:0"):
+            try:
+                return int(parcalar[-1])
+            except ValueError:
+                return None
+    return None
+
+
+def _surec_oldur(pid: int | None) -> None:
+    """PID'yi alt süreçleriyle birlikte sessizce sonlandırır."""
+    if not pid:
+        return
+    try:
+        subprocess.run(
+            ["taskkill", "/PID", str(int(pid)), "/T", "/F"],
+            stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW, timeout=8)
+    except Exception:
+        pass
 
 
 _sunucu_pid: int | None = None          # bu modülün başlattığı OpenRGB sunucusu
 _son_yeniden_baslatma = 0.0
 _son_exe_yok_log = 0.0                  # "OpenRGB.exe bulunamadı" logunu 5 dk'da bir yaz
 _sunucu_kilit = threading.Lock()     # aynı anda iki sunucu başlatmayı önler
+_sunucu_son_deneme = 0.0             # son başlatma denemesi zamanı
+_sunucu_bekleme = 0.0                # başarısızlıktan sonra yeni deneme için bekleme (sn)
+_SUNUCU_BEKLEME_ILK = 60.0           # ilk bekleme; her başarısızlıkta iki katına çıkar
+_SUNUCU_BEKLEME_MAKS = 300.0
+
+
+def _sunucu_geri_cekilme_ayarla() -> None:
+    """Başarısız denemeden sonra artan bekleme süresini kurar."""
+    global _sunucu_son_deneme, _sunucu_bekleme
+    _sunucu_son_deneme = time.time()
+    if _sunucu_bekleme <= 0.0:
+        _sunucu_bekleme = _SUNUCU_BEKLEME_ILK
+    else:
+        _sunucu_bekleme = min(_sunucu_bekleme * 2.0, _SUNUCU_BEKLEME_MAKS)
 
 
 def sunucu_hazirla(zaman_asimi: float = 18.0, log_cb=None) -> bool:
@@ -366,17 +446,37 @@ def sunucu_hazirla(zaman_asimi: float = 18.0, log_cb=None) -> bool:
 
 def _sunucu_hazirla(zaman_asimi: float = 18.0, log_cb=None) -> bool:
     """OpenRGB SDK sunucusunu başlatır (çağıran _sunucu_kilit'i tutar)."""
-    global _sunucu_pid
+    global _sunucu_pid, _sunucu_bekleme, _son_exe_yok_log
     if port_acik():
+        _sunucu_bekleme = 0.0
         return True
+    # Başarısız denemeden sonra hemen yeni OpenRGB.exe başlatma (süreç yığılmasını önler)
+    if _sunucu_bekleme > 0.0 and time.time() - _sunucu_son_deneme < _sunucu_bekleme:
+        return False
+    # Portu dinleyen ama yanıt vermeyen (takılmış) bir OpenRGB sunucusu varsa
+    # yenisini başlatmak yerine onu kapatıp temiz başlat.
+    dinleyen = _port_dinleyen_pid(OPENRGB_PORT)
+    if dinleyen is not None and dinleyen in _openrgb_pidleri():
+        if log_cb:
+            log_cb(T("OpenRGB sunucusu yanıt vermiyor; yeniden başlatılıyor",
+                     "OpenRGB server is not responding; restarting it"))
+        _surec_oldur(dinleyen)
+        if _sunucu_pid == dinleyen:
+            _sunucu_pid = None
+        son = time.time() + 3.0
+        while time.time() < son and _port_dinleyen_pid(OPENRGB_PORT) is not None:
+            time.sleep(0.1)
+        if port_acik():
+            _sunucu_bekleme = 0.0
+            return True
     exe = openrgb_yolu()
     if exe is None:
-        global _son_exe_yok_log
         simdi = time.time()
         if log_cb and simdi - _son_exe_yok_log > 300.0:
             _son_exe_yok_log = simdi
             log_cb(T("OpenRGB.exe bulunamadı (kasa ışıkları için)",
                      "OpenRGB.exe not found (needed for case lights)"))
+        _sunucu_geri_cekilme_ayarla()
         return False
     try:
         kw: dict = {"cwd": str(exe.parent), "stdin": subprocess.DEVNULL,
@@ -392,12 +492,27 @@ def _sunucu_hazirla(zaman_asimi: float = 18.0, log_cb=None) -> bool:
     except Exception as e:
         if log_cb:
             log_cb(T(f"OpenRGB başlatılamadı: {e}", f"Could not start OpenRGB: {e}"))
+        _sunucu_geri_cekilme_ayarla()
         return False
     son = time.time() + zaman_asimi
     while time.time() < son:
         time.sleep(0.25)
         if port_acik():
+            _sunucu_bekleme = 0.0
             return True
+        if proc.poll() is not None:
+            break
+    # Zaman aşımı / erken çıkış: başlattığımız OpenRGB.exe'yi bırakma (süreç birikmesini önle)
+    _surec_oldur(proc.pid)
+    try:
+        proc.wait(timeout=2)
+    except Exception:
+        pass
+    _sunucu_pid = None
+    _sunucu_geri_cekilme_ayarla()
+    if log_cb:
+        log_cb(T("OpenRGB sunucusu başlatılamadı; OpenRGB.exe kapatıldı, birazdan yeniden denenecek",
+                 "Could not start OpenRGB server; OpenRGB.exe was closed, will retry shortly"))
     return False
 
 
@@ -408,7 +523,7 @@ def sunucu_yeniden_baslat(log_cb=None) -> bool:
     MonsterTuning sonradan kapatılsa bile cihazları kendiliğinden bulmaz.
     Yalnızca bizim başlattığımız sunucu için çalışır ve 20 saniyede en fazla bir kez.
     """
-    global _sunucu_pid, _son_yeniden_baslatma
+    global _sunucu_pid, _son_yeniden_baslatma, _sunucu_bekleme
     if _sunucu_pid is None:
         return False
     simdi = time.time()
@@ -420,20 +535,12 @@ def sunucu_yeniden_baslat(log_cb=None) -> bool:
                  "(MonsterTuning / MONSTERRGBLED açıksa kapatın)",
                  "OpenRGB found no devices; restarting the server "
                  "(close MonsterTuning / MONSTERRGBLED if running)"))
-    try:
-        if os.name == "nt":
-            subprocess.run(["taskkill", "/PID", str(_sunucu_pid), "/T", "/F"],
-                           stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                           stderr=subprocess.DEVNULL, creationflags=CREATE_NO_WINDOW,
-                           timeout=6)
-        else:
-            os.kill(_sunucu_pid, 9)
-    except Exception:
-        pass
+    _surec_oldur(_sunucu_pid)
     _sunucu_pid = None
     son = time.time() + 3.0
-    while time.time() < son and port_acik():
+    while time.time() < son and _port_dinleyen_pid(OPENRGB_PORT) is not None:
         time.sleep(0.15)
+    _sunucu_bekleme = 0.0
     return sunucu_hazirla(log_cb=log_cb, zaman_asimi=12.0)
 
 
