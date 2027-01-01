@@ -298,10 +298,20 @@ def anim_nabiz(t: float, h: float, s: float) -> tuple[float, float, float]:
 
 
 def anim_mum(t: float, h: float, s: float) -> tuple[float, float, float]:
-    """Mum — yumuşak, hafif düzensiz titreşim (2.6 sn)."""
-    v = (0.55 + 0.22 * math.sin(t * 2.3) + 0.12 * math.sin(t * 5.1 + 0.7)
-         + 0.07 * math.sin(t * 9.7 + 2.1))
-    return h, s, 42.0 + 58.0 * max(0.0, min(1.0, v))
+    """Mum — 6 sn'lik kesintisiz döngüde yumuşak, hafif titreşim.
+
+    Tüm bileşenler 6 sn'lik döngünün tam harmonikleridir; döngü sonu (t=6)
+    başıyla (t=0) aynı değer ve eğimde buluşur. Böylece döngü başa dönerken
+    ani parlama/sıçrama olmaz.
+    """
+    w = TAU / 6.0
+    v = (0.42 * math.sin(w * t + 0.40)
+         + 0.28 * math.sin(2.0 * w * t + 1.30)
+         + 0.18 * math.sin(4.0 * w * t + 2.20)
+         + 0.12 * math.sin(6.0 * w * t + 0.70))
+    p = max(0.0, min(1.0, 0.5 + 0.5 * v))
+    p = p * p * (3.0 - 2.0 * p)  # uçlarda yumuşak dönüş
+    return h, s, 54.0 + 42.0 * p
 
 
 ANIMASYONLAR = [
@@ -315,8 +325,8 @@ ANIMASYONLAR = [
      "aciklama": "Çift vuruşlu kalp atışı (1,6 sn)",
      "aciklama_en": "Double-beat heartbeat (1.6 s)"},
     {"id": "candle", "ad": "Mum", "ad_en": "Candle", "fonk": anim_mum,
-     "aciklama": "Yumuşak, hafif titreşimli mum ışığı",
-     "aciklama_en": "Soft, gently flickering candle light"},
+     "aciklama": "Yumuşak, hafif titreşimli mum ışığı (6 sn'lik kesintisiz döngü)",
+     "aciklama_en": "Soft, gently flickering candle light (6 s seamless loop)"},
 ]
 ANIM_FONK = {a["id"]: a["fonk"] for a in ANIMASYONLAR}
 ANIM_AD = {a["id"]: a["ad"] for a in ANIMASYONLAR}

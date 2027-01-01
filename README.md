@@ -62,7 +62,8 @@ switch between **Turkish / English** at runtime from the header.
   keep working alongside OpenRGB.
 - **Solid color motion:** **Nefes (Breath)** — soft 4.8 s brighten/fade (16–100%); **Derin Nefes
   (Deep Breath)** — slower, deeper 8.4 s breath (6–100%); **Nabız (Pulse)** — double-beat 1.6 s
-  heartbeat; **Mum (Candle)** — soft flickering candle light. They animate the selected solid
+  heartbeat; **Mum (Candle)** — soft flickering candle light in a seamless 6 s loop (no flash at
+  the loop wrap). They animate the selected solid
   color's brightness (hue/saturation stay the same). Picking another color while a motion is active
   keeps it running with the new color; the theme speed slider (0.5×–2.0×) applies; pressing the
   active button again or **Back to solid color** stops it. Saved in scenes and on exit.

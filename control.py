@@ -1790,11 +1790,43 @@ class Pil(tk.Canvas):
                 self._genislik_px = gen
                 self.configure(width=gen)
         self._ciz()
+        if self._otomatik:
+            try:
+                self.after_idle(self._genislik_duzelt)
+            except Exception:
+                pass
+
+    def _genislik_duzelt(self) -> None:
+        """Gerçek çizilmiş yazı kutusuna göre hap genişliğini gerekiyorsa büyütür.
+
+        tkfont ölçümü bazı DPI/font ortamlarında çizimden dar kalabiliyor; bu
+        yüzden nihai genişlik canvas'taki gerçek metin bbox'ından alınır.
+        """
+        if not self._otomatik:
+            return
+        try:
+            tid = None
+            for i in self.find_all():
+                if self.type(i) == "text":
+                    tid = i
+            if tid is None:
+                return
+            bb = self.bbox(tid)
+            if not bb:
+                return
+            x = S(15) + (S(15) if self._nokta else 0)
+            gerekli = int(bb[2] + x)
+            if gerekli > self._genislik_px:
+                self._genislik_px = gerekli
+                self.configure(width=gerekli)
+                self._ciz()
+        except Exception:
+            pass
 
     def _ciz(self) -> None:
-        w, h = self.winfo_width(), self.winfo_height()
-        if w <= 1:
-            w = self._genislik_px
+        gercek_w = self.winfo_width()
+        w = gercek_w if gercek_w > 1 else self._genislik_px
+        h = self.winfo_height()
         if h <= 1:
             h = self._yukseklik_px
         self.delete("all")
@@ -1816,8 +1848,25 @@ class Pil(tk.Canvas):
                 self.create_oval(x - S(4), cy - S(4), x + S(4), cy + S(4),
                                  fill=self._nokta_renk, outline="")
             x += S(15)
-        self.create_text(x, h / 2.0, text=self._metin, fill=self._yazi,
-                         font=self._font, anchor="w")
+        tid = self.create_text(x, h / 2.0, text=self._metin, fill=self._yazi,
+                               font=self._font, anchor="w")
+        # Bazı DPI/font ortamlarında tkfont ölçümü çizimden dar kalabiliyor;
+        # gerçek çizim kutusuna (bbox) göre genişliği büyüt ya da yazıyı sığdır.
+        try:
+            bb = self.bbox(tid)
+        except Exception:
+            bb = None
+        if bb and self._otomatik:
+            # Canvas pack tarafından sıkıştırıldıysa yazı taşmasın: sığacak kadar küçült.
+            kullanilabilir = max(1, w - 2 * x)
+            metin_w = max(1, bb[2] - bb[0])
+            if metin_w > kullanilabilir and isinstance(self._font, tuple) and len(self._font) >= 2:
+                boyut = self._font[1]
+                if isinstance(boyut, int):
+                    k = max(0.5, kullanilabilir / metin_w)
+                    yeni = max(6, int(round(abs(boyut) * k)))
+                    if yeni < abs(boyut):
+                        self.itemconfigure(tid, font=(self._font[0], -yeni) + tuple(self._font[2:]))
 
 
 class Kaydirak(tk.Canvas):

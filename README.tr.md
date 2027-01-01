@@ -65,7 +65,8 @@ arasında anında geçebilirsin.
   birlikte çalışmaya devam eder.
 - **Sabit renk hareketi:** **Nefes** — 4,8 sn'lik yumuşak parla/sön (16–100%); **Derin Nefes** —
   daha yavaş, daha koyu 8,4 sn'lik nefes (6–100%); **Nabız** — 1,6 sn'lik çift vuruşlu kalp atışı;
-  **Mum** — yumuşak, hafif titreşimli mum ışığı. Seçili sabit rengin yalnızca parlaklığını oynatır
+  **Mum** — 6 sn'lik kesintisiz döngüde yumuşak, hafif titreşimli mum ışığı (döngü başa dönerken
+  ani parlama yok). Seçili sabit rengin yalnızca parlaklığını oynatır
   (ton/doygunluk aynı kalır). Hareket açıkken başka bir renk seçilirse hareket yeni renkle devam
   eder; tema hızı kaydıracı (0,5×–2,0×) geçerlidir; etkin düğmeye tekrar basmak ya da **Sabit renge
   dön** durdurur. Sahnelerde ve çıkışta kaydedilir.
