@@ -1,0 +1,22 @@
+name: Feature request / Özellik isteği
+description: Suggest an idea or a new device/theme / Fikir, yeni cihaz veya tema öner
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: idea
+    attributes:
+      label: What would you like? / Ne istersin?
+      description: Describe the feature or improvement. / Özelliği veya iyileştirmeyi anlat.
+    validations:
+      required: true
+  - type: textarea
+    id: why
+    attributes:
+      label: Why is it useful? / Neden faydalı olur?
+      description: What problem does it solve for you? / Senin için hangi sorunu çözer?
+  - type: input
+    id: devices
+    attributes:
+      label: Related devices / İlgili cihazlar
+      placeholder: "LED strip, OpenRGB case, keyboard, mouse..."
