@@ -1,6 +1,8 @@
 name: Build and release (Windows)
 
-# Tag push (vX.Y.Z): build -> SignPath (manual approval) -> verify -> SHA256 -> GitHub Release.
+# Tag push (vX.Y.Z or pre-release like vX.Y.Z-beta.1):
+#   - with SignPath configured: build -> SignPath (manual approval) -> verify -> SHA256 -> signed GitHub Release
+#   - without SignPath (or when signing is skipped): build -> SHA256 -> unsigned GitHub Release
 # Manual run: build only (and sign if SignPath secrets/variables are configured).
 on:
   workflow_dispatch:
@@ -10,7 +12,7 @@ on:
 
 permissions:
   contents: write
-  actions: read
+  actions: write
 
 jobs:
   windows:
@@ -35,8 +37,11 @@ jobs:
           if (-not $line) { throw "SURUM not found in updater.py" }
           $version = $line.Matches[0].Groups[1].Value
           if ($version -notmatch '^\d+\.\d+\.\d+$') { throw "Invalid version: $version" }
-          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
-            throw "Tag $($env:GITHUB_REF_NAME) does not match updater.py SURUM v$version"
+          if ($env:GITHUB_REF_TYPE -eq 'tag') {
+            $base = $env:GITHUB_REF_NAME -replace '^v', '' -replace '-(alpha|beta|rc)[.-].*$', ''
+            if ($base -ne $version) {
+              throw "Tag $($env:GITHUB_REF_NAME) does not match updater.py SURUM v$version"
+            }
           }
           $vi = Get-Content version_info.txt -Raw -Encoding UTF8
           if ($vi -notmatch "FileVersion', '$([regex]::Escape($version))'" -or
@@ -147,7 +152,7 @@ jobs:
         if: steps.signpath.outcome == 'skipped'
         shell: pwsh
         run: |
-          Write-Host "::warning::SignPath secrets/variables are not configured. Only the unsigned build artifact was produced; no GitHub Release was created."
+          Write-Host "::warning::SignPath secrets/variables are not configured. The unsigned build artifact was produced; on a version tag an unsigned GitHub Release is published."
 
       - name: Verify signatures and write SHA256SUMS
         if: steps.signpath.outcome == 'success'
@@ -178,11 +183,46 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      - name: Publish GitHub Release
+      - name: Write SHA256SUMS for unsigned release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signpath.outcome == 'skipped'
+        shell: pwsh
+        run: |
+          $lines = Get-ChildItem -Path signpath-input -Filter *.exe | Sort-Object Name | ForEach-Object {
+            $hash = (Get-FileHash -FilePath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            "$hash  $($_.Name)"
+          }
+          $lines | Set-Content -Path signpath-input\SHA256SUMS.txt -Encoding utf8
+          Get-Content signpath-input\SHA256SUMS.txt
+
+      - name: Publish unsigned GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v') && steps.signpath.outcome == 'skipped'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: GlowDeck ${{ github.ref_name }} (unsigned)
+          prerelease: ${{ contains(github.ref_name, '-') }}
+          body: |
+            Windows installer and portable exe for **GlowDeck ${{ github.ref_name }}**.
+
+            > **Unsigned build:** These files are **not code-signed** yet, so Windows SmartScreen may show an "Unknown publisher" warning. The project applied to the SignPath Foundation free code-signing programme in December 2026; the application was not approved at this time because the Foundation requires more public visibility. The project may reapply after gaining broader recognition.
+
+            - **Verify your download:** compare the SHA-256 of each file with `SHA256SUMS.txt` in this release:
+              `Get-FileHash .\GlowDeckSetup-${{ steps.version.outputs.version }}.exe -Algorithm SHA256`
+            - **VirusTotal:** scan results are recorded in [VTRESULTS.md](https://github.com/omegaxls/glowdeck/blob/main/VTRESULTS.md) (heuristic detections on unsigned PyInstaller binaries are known false positives; the full source is in this repository).
+            - **SmartScreen:** click **More info -> Run anyway** after verifying the checksum. Windows 11 Smart App Control may block unsigned apps.
+            - **Feedback:** please report bugs or share ideas via [Issues](https://github.com/omegaxls/glowdeck/issues) — Windows version, device model and the last lines of `control.log` help a lot.
+            - **Code signing policy:** https://github.com/omegaxls/glowdeck/blob/main/CODE_SIGNING.md
+          files: |
+            signpath-input/GlowDeck.exe
+            signpath-input/GlowDeckSetup-*.exe
+            signpath-input/SHA256SUMS.txt
+          fail_on_unmatched_files: true
+
+      - name: Publish signed GitHub Release
         if: startsWith(github.ref, 'refs/tags/v') && steps.signpath.outcome == 'success'
         uses: softprops/action-gh-release@v2
         with:
           name: GlowDeck ${{ github.ref_name }}
+          prerelease: ${{ contains(github.ref_name, '-') }}
           body: |
             Windows installer and portable exe for **GlowDeck ${{ github.ref_name }}**.
 
@@ -197,3 +237,11 @@ jobs:
             signed/GlowDeckSetup-*.exe
             signed/SHA256SUMS.txt
           fail_on_unmatched_files: true
+
+      - name: Trigger VirusTotal scan workflow
+        if: startsWith(github.ref, 'refs/tags/v') && (steps.signpath.outcome == 'skipped' || steps.signpath.outcome == 'success')
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh workflow run virustotal.yml --repo "${{ github.repository }}" -f tag="${{ github.ref_name }}"
