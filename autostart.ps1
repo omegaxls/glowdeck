@@ -36,5 +36,20 @@ $asil = New-ScheduledTaskPrincipal -UserId "$env:USERDOMAIN\$env:USERNAME" -Logo
 Register-ScheduledTask -TaskName $gorev -Action $eylem -Trigger $tetik -Settings $ayarlar `
     -Principal $asil -Description 'GlowDeck ekran ambiyansi (oturum acilinca arka planda baslar)' -Force | Out-Null
 
-Write-Host "Otomatik baslatma kuruldu: gorev '$gorev' (oturum acilinca +20 sn, mod=$mod, arka plan, konsol yok)."
+# Kontrol uygulamasi tepside otomatik baslasin (kasa, klavye, fare isiklari da yansin;
+# arka plan ambiyansi varsa seridi o surmeye devam eder, uygulama renkleri izler)
+$gorevTepsi = 'GlowDeckTepsi'
+if (Test-Path $exe) {
+    $eylemT = New-ScheduledTaskAction -Execute $exe -Argument '--gizli' -WorkingDirectory $proje
+    $tetikT = New-ScheduledTaskTrigger -AtLogOn -User "$env:USERNAME"
+    $tetikT.Delay = 'PT35S'
+    $ayarlarT = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries `
+        -ExecutionTimeLimit ([TimeSpan]::Zero) -MultipleInstances IgnoreNew -Hidden
+    Register-ScheduledTask -TaskName $gorevTepsi -Action $eylemT -Trigger $tetikT -Settings $ayarlarT `
+        -Principal $asil -Description 'GlowDeck kontrol uygulamasi (tepsi; kasa/klavye/fare isiklari)' -Force | Out-Null
+} else {
+    Write-Host "UYARI: $exe yok; '$gorevTepsi' gorevi kurulmadi (yalnizca ambiyans gorevi kuruldu)."
+}
+
+Write-Host "Otomatik baslatma kuruldu: '$gorev' (oturum acilinca +20 sn, mod=$mod, arka plan) + '$gorevTepsi' (tepsi, +35 sn)."
 Write-Host "Kaldirmak icin: autostart-remove.bat"

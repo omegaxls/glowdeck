@@ -63,6 +63,12 @@ arasında anında geçebilirsin.
   `openrgb_keyboard_device`, `openrgb_mouse_device` olarak saklanır). Klavye/fare senkron düğmeleri
   ve tam çıkışta söndürme onlar için de geçerlidir; yerel AJAZZ/Pusat HID sürücüleri OpenRGB ile
   birlikte çalışmaya devam eder.
+- **Sabit renk hareketi:** **Nefes** — 4,8 sn'lik yumuşak parla/sön (16–100%); **Derin Nefes** —
+  daha yavaş, daha koyu 8,4 sn'lik nefes (6–100%); **Nabız** — 1,6 sn'lik çift vuruşlu kalp atışı;
+  **Mum** — yumuşak, hafif titreşimli mum ışığı. Seçili sabit rengin yalnızca parlaklığını oynatır
+  (ton/doygunluk aynı kalır). Hareket açıkken başka bir renk seçilirse hareket yeni renkle devam
+  eder; tema hızı kaydıracı (0,5×–2,0×) geçerlidir; etkin düğmeye tekrar basmak ya da **Sabit renge
+  dön** durdurur. Sahnelerde ve çıkışta kaydedilir.
 - **Renk:** RGB sürgüler, canlı önizleme ve 15 renkli palet — Kırmızı `#FF0000`, Turuncu
   `#FF6E14`, **Amber `#FFA000`**, Sarı `#FFFF00`, Lime, Yeşil, **Turkuaz `#40E0D0`**, Cyan, Mavi,
   Çivit, Mor, Pembe, Beyaz, Sıcak beyaz, Gün ışığı (kutunun üzerine gelince rengin adı yazar).
@@ -207,8 +213,13 @@ Ambiyans süreci tek başına da çalışabilir (kontrol uygulaması paketliyken
   duraklat**, **Parlaklık tavanı ▸** (25/50/75/100), **Ayarlar…** (kaydırmalı panel: mod, fps,
   parlaklık, doygunluk, yumuşatma, eşik, minimum parlaklık, bayraklar, müzik kaynağı), **Çıkış**.
 - **Masaüstü yardımcıları:** `start.bat` (gizli çalışır, tepsi simgesiyle), `game.bat` (`--mod game`),
-  `stop.bat`, `autostart.bat` (`GlowDeckAmbiyans` görevini kurar; oturum açılışından 20 sn sonra
-  `autostart_mode` ile başlar), `autostart-remove.bat`, `GlowDeck.bat`.
+  `stop.bat`, `autostart.bat` (iki oturum açılış görevi kurar: **`GlowDeckAmbiyans`** — oturum
+  açılışından 20 sn sonra `autostart_mode` ile arka plan şerit ambiyansı; **`GlowDeckTepsi`** —
+  35 sn sonra `--gizli` ile tepside GlowDeck; böylece kasa/klavye/fare ışıkları da açılışta yanar.
+  Arka plan ambiyansı çalışırken şeridi o sürmeye devam eder, tepsi uygulaması canlı rengi yerel
+  UDP `127.0.0.1:47650` üzerinden alıp kasa/klavye/fareye iletir; bir renge, temaya ya da efekte
+  ilk dokunuşta uygulama şeridi eskisi gibi devralır), `autostart-remove.bat` (iki görevi de
+  kaldırır), `GlowDeck.bat`.
 - **Kilit / kapanma / uyku:** Ekran kilitlenince şerit kapatılır, kilit açılınca geri gelir
   (`settings.json` → `turn_off_on_lock: true`); kapanma/oturum kapatma ve uyku öncesi şerit söndürülür,
   uyanınca bağlantı ve son renk tazelenir.
@@ -275,6 +286,9 @@ Profil notu: `game`, `movie`, `music` ve `dune` modları `saturation` / `smoothi
   için `.venv\Scripts\python.exe control.py`
 - Kontrol uygulamasını tamamen kapat (ışıklar söner): `GlowDeck.exe --cikis`
   (pencereyi X ile kapatmak yalnızca tepsiye küçültür)
+- Tepside küçük başlat: `GlowDeck.exe --gizli` (diğer adlar: `--hidden`, `--tray`, `--minimized`);
+  `GlowDeckTepsi` oturum açılış görevi bunu kullanır. Arka plan ambiyansı zaten çalışıyorsa gizli
+  başlangıç onu korur (şeridi devralmaz) ve yalnızca kasa/klavye/fareyi senkronlar.
 - Dil: `GlowDeck.exe --dil en` (ya da `--lang tr`); kalıcı seçim `language.txt`
 - Exe derleme:
 

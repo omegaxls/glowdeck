@@ -19,6 +19,7 @@ import ctypes
 import json
 import os
 import queue
+import socket
 import subprocess
 import sys
 import threading
@@ -446,6 +447,7 @@ KONTROL_VARSAYILAN = {
     "yon_ileri": True,
     "ekran_kaynak": "pencere",
     "ambiyans_mod": "dune",
+    "anim": None,
     # OpenRGB cihaz seçimleri: "" = otomatik, "*" (kasa) = tüm cihazlar, ya da cihaz adı parçası
     "openrgb_case_device": "",
     "openrgb_keyboard_device": "",
@@ -560,12 +562,15 @@ def _sahne_temizle(ham, ad: str | None = None, ad_en: str | None = None,
         efekt_hiz = max(0, min(100, int(ham.get("efekt_hiz", 50) or 0)))
     except Exception:
         efekt_hiz = 50
+    anim = ham.get("anim") if ham.get("anim") in temalar.ANIM_FONK else None
     tur = str(ham.get("tur") or "static")
-    if tur not in ("static", "tema", "efekt", "ekran"):
+    if tur not in ("static", "tema", "efekt", "ekran", "anim"):
         tur = "static"
     if tur == "tema" and tema is None:
         tur = "static"
     if tur == "efekt" and efekt is None:
+        tur = "static"
+    if tur == "anim" and anim is None:
         tur = "static"
     return {
         "id": str(sid if sid is not None else (ham.get("id") or f"k{int(time.time() * 1000)}")),
@@ -573,6 +578,7 @@ def _sahne_temizle(ham, ad: str | None = None, ad_en: str | None = None,
         "tur": tur, "rgb": rgb, "parlaklik": parlaklik,
         "tema": tema, "tema_hiz": tema_hiz,
         "efekt": efekt, "efekt_hiz": efekt_hiz,
+        "anim": anim,
         "yon_ileri": bool(ham.get("yon_ileri", True)),
         "ekran_kaynak": "tum" if str(ham.get("ekran_kaynak") or "") == "tum" else "pencere",
         "acik": bool(ham.get("acik", True)),
@@ -686,6 +692,62 @@ def ambiyans_baslat(mod: str) -> bool:
     return False
 
 
+# --- ambiyans canlı renk köprüsü (UDP 127.0.0.1:47650) -----------------------
+
+class AmbiyansRenkDinleyici(threading.Thread):
+    """Arka plan ambiyans sürecinin yayınladığı canlı rengi dinler.
+
+    Ambiyans çalışırken şeridi o sürer; kontrol uygulaması bu renkleri kasa,
+    klavye ve fare sürücülerine iletir (hepsi şeridi takip eder).
+    """
+
+    def __init__(self, port: int = 47650):
+        super().__init__(daemon=True, name="glowdeck-amb-renk")
+        self.port = port
+        self._son_rgb: tuple[int, int, int] | None = None
+        self._son_zaman = 0.0
+        self._kilit = threading.Lock()
+        self._soket: socket.socket | None = None
+        self._dur = False
+
+    def son(self) -> tuple[tuple[int, int, int] | None, float]:
+        with self._kilit:
+            return self._son_rgb, self._son_zaman
+
+    def durdur(self) -> None:
+        self._dur = True
+        try:
+            if self._soket is not None:
+                self._soket.close()
+        except Exception:
+            pass
+
+    def run(self) -> None:
+        try:
+            s = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+            s.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            s.bind(("127.0.0.1", self.port))
+            s.settimeout(0.5)
+            self._soket = s
+            while not self._dur:
+                try:
+                    veri, _adres = s.recvfrom(16)
+                except socket.timeout:
+                    continue
+                except OSError:
+                    break
+                if len(veri) >= 3:
+                    with self._kilit:
+                        self._son_rgb = (veri[0], veri[1], veri[2])
+                        self._son_zaman = time.monotonic()
+            try:
+                s.close()
+            except Exception:
+                pass
+        except Exception:
+            pass
+
+
 # --- BLE işçisi --------------------------------------------------------------
 
 class BleKontrol(threading.Thread):
@@ -717,7 +779,7 @@ class BleKontrol(threading.Thread):
 
         # kalıcı durum
         self.tur = str(baslangic.get("tur") or "static")
-        if self.tur not in ("static", "tema", "efekt", "ekran"):
+        if self.tur not in ("static", "tema", "efekt", "ekran", "anim"):
             self.tur = "static"
         self.ekran_kaynak = "tum" if str(baslangic.get("ekran_kaynak") or "") == "tum" else "pencere"
         rgb = baslangic.get("rgb") or KONTROL_VARSAYILAN["rgb"]
@@ -732,6 +794,10 @@ class BleKontrol(threading.Thread):
         if self.tema_ad is None and self.tur == "tema":
             self.tema_ad = "dune"
         self.tema_hiz = max(0.25, min(3.0, float(baslangic.get("tema_hiz", 1.0) or 1.0)))
+        self.anim_ad = (baslangic.get("anim")
+                        if baslangic.get("anim") in temalar.ANIM_FONK else None)
+        if self.tur == "anim" and self.anim_ad is None:
+            self.tur = "static"
         try:
             self.efekt = int(baslangic["efekt"]) if baslangic.get("efekt") is not None else None
         except Exception:
@@ -839,7 +905,8 @@ class BleKontrol(threading.Thread):
                 "tur": self.tur, "rgb": list(self.statik_rgb),
                 "parlaklik": self.parlaklik, "tema": self.tema_ad,
                 "tema_hiz": self.tema_hiz, "efekt": self.efekt,
-                "efekt_hiz": self.efekt_hiz, "yon_ileri": self.yon_ileri,
+                "efekt_hiz": self.efekt_hiz, "anim": self.anim_ad,
+                "yon_ileri": self.yon_ileri,
                 "ekran_kaynak": self.ekran_kaynak,
             }
 
@@ -1039,6 +1106,8 @@ class BleKontrol(threading.Thread):
                         await self._komut(dev, k)
                     if self.tur == "tema" and self.tema_ad and not self.kapali:
                         await self._tema_kare(dev)
+                    elif self.tur == "anim" and self.anim_ad and not self.kapali:
+                        await self._anim_kare(dev)
                     elif self.tur == "ekran" and not self.kapali and not self._birak:
                         await self._ekran_kare(dev)
                 except Exception as e:
@@ -1052,8 +1121,9 @@ class BleKontrol(threading.Thread):
                     continue
 
                 tema_aksin = self.tur == "tema" and bool(self.tema_ad) and not self.kapali
+                anim_aksin = self.tur == "anim" and bool(self.anim_ad) and not self.kapali
                 ekran_aksin = self.tur == "ekran" and not self.kapali
-                await asyncio.sleep(1 / 30 if (tema_aksin or ekran_aksin) else 0.025)
+                await asyncio.sleep(1 / 30 if (tema_aksin or anim_aksin or ekran_aksin) else 0.025)
         finally:
             self._kapat_olayi.set()
             self._ekran_kapat()
@@ -1140,12 +1210,39 @@ class BleKontrol(threading.Thread):
             self._yazim += 1
         self._yayin_rgb(hsv_den_rgb(h, s, par_top))
 
+    async def _anim_kare(self, dev: Strip, zorla: bool = False) -> None:
+        """Sabit renk hareketi (nefes/nabız/mum...): seçili rengin parlaklığını oynatır."""
+        simdi = time.perf_counter()
+        if self._son_t is None:
+            self._son_t = simdi
+        dt = min(0.25, max(0.0, simdi - self._son_t))
+        self._son_t = simdi
+        self._tema_t += dt * self.tema_hiz
+        h, s, par = temalar.anim_hesapla(self.anim_ad or "breath", self._tema_t, self.h, self.s)
+        par_top = max(1, min(100, int(round(par * self.parlaklik / 100.0))))
+        if zorla or self._son_tema_hs is None or _hs_fark(self._son_tema_hs, (h, s)) >= 1.0:
+            await dev._write(build_color_hs(h, s), response=False)
+            self._son_tema_hs = (h, s)
+            self._yazim += 1
+        if zorla or self._son_tema_par is None or self._son_tema_par != par_top:
+            await dev._write(build_brightness(par_top), response=False)
+            self._son_tema_par = par_top
+            self._yazim += 1
+        self._yayin_rgb(hsv_den_rgb(h, s, par_top))
+
     async def _tam_uygula(self, dev: Strip) -> None:
         if self.kapali:
             await self._yaz(dev, _kapatma_cercevesi())
             self._yayin_rgb((0, 0, 0))
             return
-        if self.tur == "tema" and self.tema_ad:
+        if self.tur == "anim" and self.anim_ad:
+            self._ekran_kapat()
+            await self._renk_moduna_gec(dev, zorla=True)
+            self._son_tema_hs = None
+            self._son_tema_par = None
+            self._son_t = time.perf_counter()
+            await self._anim_kare(dev, zorla=True)
+        elif self.tur == "tema" and self.tema_ad:
             self._ekran_kapat()
             await self._renk_moduna_gec(dev, zorla=True)
             self._son_tema_hs = None
@@ -1180,11 +1277,18 @@ class BleKontrol(threading.Thread):
         if ad == "renk":
             r, g, b = int(k[1]), int(k[2]), int(k[3])
             self._ekran_kapat()
-            self.tur = "static"
+            animda = self.tur == "anim" and bool(self.anim_ad)
+            self.tur = "anim" if animda else "static"
             self.statik_rgb = (r, g, b)
             self.h, self.s = rgb_den_hs(r, g, b)
             self.kapali = False
-            await self._statik_yaz(dev)
+            if animda:
+                # Renk hareketi sürerken yeni renk seçilirse hareket yeni renkle devam eder
+                self._son_tema_hs = None
+                self._son_tema_par = None
+                await self._anim_kare(dev, zorla=True)
+            else:
+                await self._statik_yaz(dev)
         elif ad == "parlaklik":
             pct = max(1, min(100, int(round(float(k[1])))))
             self.parlaklik = pct
@@ -1201,6 +1305,12 @@ class BleKontrol(threading.Thread):
                     await dev._write(build_brightness(par_top), response=False)
                     self._son_tema_par = par_top
                     self._yayin_rgb(hsv_den_rgb(h, s, par_top))
+            elif self.tur == "anim" and self.anim_ad:
+                h, s, par = temalar.anim_hesapla(self.anim_ad, self._tema_t, self.h, self.s)
+                par_top = max(1, min(100, int(round(par * self.parlaklik / 100.0))))
+                await dev._write(build_brightness(par_top), response=False)
+                self._son_tema_par = par_top
+                self._yayin_rgb(hsv_den_rgb(h, s, par_top))
             elif self.tur == "ekran":
                 await self._yaz(dev, build_brightness(self.parlaklik))
                 self._ekran_son_par = self.parlaklik
@@ -1251,6 +1361,25 @@ class BleKontrol(threading.Thread):
                 self._son_tema_par = None
                 await self._renk_moduna_gec(dev)
                 await self._tema_kare(dev, zorla=True)
+        elif ad == "anim":
+            anim_id = k[1]
+            if not anim_id or anim_id not in temalar.ANIM_FONK:
+                self._ekran_kapat()
+                self.tur = "static"
+                self.anim_ad = None
+                self.kapali = False
+                await self._statik_yaz(dev)
+            else:
+                self._ekran_kapat()
+                self.tur = "anim"
+                self.anim_ad = str(anim_id)
+                self.kapali = False
+                self._tema_t = 0.0
+                self._son_t = time.perf_counter()
+                self._son_tema_hs = None
+                self._son_tema_par = None
+                await self._renk_moduna_gec(dev)
+                await self._anim_kare(dev, zorla=True)
         elif ad == "efekt":
             idx = k[1]
             if idx is None:
@@ -2003,8 +2132,9 @@ class SistemKapanmaIzleyici:
 
 
 class KontrolUygulamasi:
-    def __init__(self, root: tk.Tk):
+    def __init__(self, root: tk.Tk, gizli: bool = False):
         self.root = root
+        self._gizli_baslangic = bool(gizli)
         self.root.withdraw()
         self.root.title(T("GlowDeck", "GlowDeck"))
         self.root.configure(bg=BG)
@@ -2046,9 +2176,10 @@ class KontrolUygulamasi:
         self._kisayol_thread = None
         self._ayar_penceresi = None
 
-        # açılışta arka plan ambiyansı varsa şeridi devral
+        # açılışta arka plan ambiyansı varsa: gizli (tepsi) başlangıçta onu koru, normal açılışta devral
         ok, pid, mod = ambiyans_calisiyor()
-        if ok:
+        self._arka_ambiyans_korundu = bool(ok and gizli)
+        if ok and not self._arka_ambiyans_korundu:
             self._log_yaz(T(f"Arka plan ambiyansı devralındı (pid {pid}, mod {mod})",
                             f"Background ambience taken over (pid {pid}, mode {mod})"))
             ambiyans_durdur()
@@ -2082,15 +2213,22 @@ class KontrolUygulamasi:
                 self._efekt_aktif = None
             if self._efekt_aktif is not None and not (1 <= self._efekt_aktif <= 117):
                 self._efekt_aktif = None
+        self._anim_aktif = self.ayar.get("anim") if self.ayar.get("anim") in temalar.ANIM_FONK else None
         tur = self.ayar.get("tur") or "static"
+        if tur not in ("static", "tema", "efekt", "ekran", "anim"):
+            tur = "static"
         if tur == "tema" and self._tema_aktif is None:
             tur = "static"
         if tur == "efekt" and self._efekt_aktif is None:
+            tur = "static"
+        if tur == "anim" and self._anim_aktif is None:
             tur = "static"
         if tur != "tema":
             self._tema_aktif = self._tema_aktif if tur == "tema" else None
         if tur != "efekt":
             self._efekt_aktif = None
+        if tur != "anim":
+            self._anim_aktif = None
         self._ilk_tur = tur
         self.ekran_kaynak = "tum" if str(self.ayar.get("ekran_kaynak") or "") == "tum" else "pencere"
         self.ekran_aktif = (tur == "ekran")
@@ -2133,7 +2271,19 @@ class KontrolUygulamasi:
 
         self.ble = BleKontrol(self._mac_oku(), self._ble_baslangic(), log_cb=self._log_yaz,
                               kasa=self.kasa, cevre=self.cevre)
+        if self._arka_ambiyans_korundu:
+            # Arka plan ambiyansı şeridi sürmeye devam eder; uygulama şeride bağlanmaz,
+            # renkleri UDP köprüsüyle alıp kasa/klavye/fareye iletir.
+            self.ble.birak()
+            self._log_yaz(T(f"Arka plan ambiyansı korunuyor (pid {pid}, mod {mod}) — "
+                            "kasa/klavye/fare şeridi takip eder",
+                            f"Background ambience kept (pid {pid}, mode {mod}) — "
+                            "case/keyboard/mouse follow the strip"))
         self.ble.start()
+        # Ambiyans canlı renk köprüsü (kasa/klavye/fare takibi için)
+        self._amb_renk_dinleyici = AmbiyansRenkDinleyici()
+        self._amb_renk_dinleyici.start()
+        self._amb_renk_son_iletilen: tuple[int, int, int] | None = None
 
         # Windows kapanma / uyku / uyanma / ekran değişimi bildirimleri
         self._sistem_kilit = threading.Lock()
@@ -2149,7 +2299,10 @@ class KontrolUygulamasi:
         self.root.protocol("WM_DELETE_WINDOW", self.pencereyi_gizle)
         self.root.after(60, self._periyodik)
         self.root.after(700, self._ambiyans_yokla)
-        self.root.deiconify()
+        if self._gizli_baslangic:
+            self.root.withdraw()  # tepside başla; simgeye tıklayınca pencere açılır
+        else:
+            self.root.deiconify()
         try:
             self.root.update_idletasks()
         except Exception:
@@ -2179,6 +2332,7 @@ class KontrolUygulamasi:
         b["tur"] = self._ilk_tur
         b["tema"] = self._tema_aktif or self.ayar.get("tema") or "dune"
         b["efekt"] = self._efekt_aktif
+        b["anim"] = self._anim_aktif
         b["rgb"] = list(self._rgb)
         b["parlaklik"] = self.parlaklik
         b["tema_hiz"] = self.tema_hiz
@@ -2209,6 +2363,7 @@ class KontrolUygulamasi:
                 "tema_hiz": kaynak.get("tema_hiz", snap["tema_hiz"]),
                 "efekt": kaynak.get("efekt", snap["efekt"]),
                 "efekt_hiz": kaynak.get("efekt_hiz", snap["efekt_hiz"]),
+                "anim": kaynak.get("anim", snap.get("anim")),
                 "yon_ileri": kaynak.get("yon_ileri", snap["yon_ileri"]),
                 "ekran_kaynak": kaynak.get("ekran_kaynak", snap["ekran_kaynak"]),
                 "ambiyans_mod": self.ambiyans_mod,
@@ -2789,6 +2944,22 @@ class KontrolUygulamasi:
             cv.bind("<Button-1>", lambda e, col=renk: self._renk_sec(col))
             cv.bind("<Enter>", lambda e, f_=_sw_ciz: f_(e, hov=True))
             cv.bind("<Leave>", lambda e, f_=_sw_ciz: f_(e, hov=False))
+
+        # sabit renk hareketleri (nefes, nabız, mum...)
+        tk.Label(ic, text=T("Sabit renk hareketi", "Solid color motion"), bg=CARD, fg=MUTED,
+                 font=f_g(8), anchor="w").pack(fill="x", pady=(S(8), S(2)))
+        self._anim_dugmeleri: dict[str, Dugme] = {}
+        anim_satir = tk.Frame(ic, bg=CARD)
+        anim_satir.pack(fill="x")
+        for a in temalar.ANIMASYONLAR:
+            ad = T(a["ad"], a.get("ad_en", a["ad"]))
+            btn = Dugme(anim_satir, metin=ad, komut=lambda aid=a["id"]: self._anim_sec(aid),
+                        bg=CARD, renk=CARD2, hover=CARD3, yazi=FG, kenar=BORDER,
+                        font=f_g(9, True), yukseklik=28, px=10, yaricap=9)
+            btn.pack(side="left", padx=(0, S(4)))
+            self._anim_dugmeleri[a["id"]] = btn
+            _ipucu_ekle(btn, T(a.get("aciklama", ""), a.get("aciklama_en", "")))
+        self._anim_secimi_guncelle()
         self._statik_onizleme_guncelle()
 
     # --- Cihaz efektleri kartı ---------------------------------------------
@@ -3015,7 +3186,7 @@ class KontrolUygulamasi:
         for tid, tile in self._tema_kutulari.items():
             tile.kenar_ayarla(ACCENT if tid == self._tema_aktif else BORDER)
         try:
-            if self._tema_aktif:
+            if self._tema_aktif or self._anim_aktif:
                 self.btn_tema_durdur.ayarla(yetkisiz=False, renk=CARD2, hover=CARD3,
                                             yazi=FG, kenar=BORDER)
             else:
@@ -3034,6 +3205,8 @@ class KontrolUygulamasi:
         self.acik = True
         self._guc_butonu_guncelle()
         self._tema_aktif = tema_id
+        self._anim_aktif = None
+        self._anim_secimi_guncelle()
         self._efekt_aktif = None
         self._efekt_etiketi_ayarla(None)
         self._tema_secimi_guncelle()
@@ -3045,6 +3218,9 @@ class KontrolUygulamasi:
             self._log_yaz(f"Tema başlatıldı: {temalar.TEMA_AD.get(tema_id, tema_id)}")
 
     def _tema_durdur(self) -> None:
+        if self._anim_aktif:
+            self._anim_durdur()
+            return
         if not self._tema_aktif:
             return
         self._devral_gerekirse()
@@ -3054,6 +3230,60 @@ class KontrolUygulamasi:
         self.ble.komut_gonder("tema", None)
         self._log_yaz(T("Tema durduruldu — sabit renge dönüldü",
                         "Theme stopped — back to solid color"))
+
+    # --- sabit renk hareketleri (nefes, nabız, mum...) -----------------------
+
+    def _anim_secimi_guncelle(self) -> None:
+        for aid, btn in getattr(self, "_anim_dugmeleri", {}).items():
+            try:
+                if aid == self._anim_aktif:
+                    btn.ayarla(yetkisiz=False, renk=ACCENT, hover=ACCENT,
+                               yazi="#12101f", kenar=ACCENT)
+                else:
+                    btn.ayarla(yetkisiz=False, renk=CARD2, hover=CARD3, yazi=FG, kenar=BORDER)
+            except Exception:
+                pass
+        try:
+            if self._tema_aktif or self._anim_aktif:
+                self.btn_tema_durdur.ayarla(yetkisiz=False, renk=CARD2, hover=CARD3,
+                                            yazi=FG, kenar=BORDER)
+            else:
+                self.btn_tema_durdur.ayarla(yetkisiz=True)
+        except Exception:
+            pass
+
+    def _anim_sec(self, anim_id: str) -> None:
+        if anim_id not in temalar.ANIM_FONK:
+            return
+        if self._anim_aktif == anim_id:
+            self._anim_durdur()
+            return
+        self._devral_gerekirse()
+        self._ekran_ui_kapat()
+        self.acik = True
+        self._guc_butonu_guncelle()
+        self._tema_aktif = None
+        self._tema_secimi_guncelle()
+        self._efekt_aktif = None
+        self._efekt_etiketi_ayarla(None)
+        self._anim_aktif = anim_id
+        self._anim_secimi_guncelle()
+        self.ble.komut_gonder("anim", anim_id)
+        if diller.dil_secili() == "en":
+            self._log_yaz(f"Color motion: {temalar.ANIM_AD_EN.get(anim_id, anim_id)}")
+        else:
+            self._log_yaz(f"Renk hareketi: {temalar.ANIM_AD.get(anim_id, anim_id)}")
+
+    def _anim_durdur(self) -> None:
+        if not self._anim_aktif:
+            return
+        self._devral_gerekirse()
+        self._ekran_ui_kapat()
+        self._anim_aktif = None
+        self._anim_secimi_guncelle()
+        self.ble.komut_gonder("anim", None)
+        self._log_yaz(T("Renk hareketi durduruldu — sabit renge dönüldü",
+                        "Color motion stopped — back to solid color"))
 
     def _tema_hiz_degisti(self, deger: float) -> None:
         self.tema_hiz = round(float(deger), 2)
@@ -3319,6 +3549,8 @@ class KontrolUygulamasi:
         self._guc_butonu_guncelle()
         self._efekt_aktif = idx
         self._tema_aktif = None
+        self._anim_aktif = None
+        self._anim_secimi_guncelle()
         self._tema_secimi_guncelle()
         if idx is None:
             self.ble.komut_gonder("efekt", None)
@@ -3424,6 +3656,8 @@ class KontrolUygulamasi:
         self.acik = True
         self._guc_butonu_guncelle()
         self._tema_aktif = None
+        self._anim_aktif = None
+        self._anim_secimi_guncelle()
         self._efekt_aktif = None
         self._efekt_etiketi_ayarla(None)
         self._tema_secimi_guncelle()
@@ -3599,6 +3833,36 @@ class KontrolUygulamasi:
             self._log_yaz(T(f"Ambiyans işlemi hatası: {_kisa(mesaj[1], 60)}",
                             f"Ambience operation error: {_kisa(mesaj[1], 60)}"))
 
+    def _amb_renk_ilet(self) -> None:
+        """Ambiyans sürecinden gelen canlı rengi kasa/klavye/fareye iletir."""
+        if not self.ambiyans_aktif:
+            self._amb_renk_son_iletilen = None
+            self._amb_renk_log = False
+            return
+        dinleyici = getattr(self, "_amb_renk_dinleyici", None)
+        if dinleyici is None:
+            return
+        rgb, zaman = dinleyici.son()
+        if rgb is None or time.monotonic() - zaman > 1.2:
+            return
+        if rgb == self._amb_renk_son_iletilen:
+            return
+        self._amb_renk_son_iletilen = rgb
+        if not getattr(self, "_amb_renk_log", False):
+            self._amb_renk_log = True
+            self._log_yaz(T("Ambiyans rengi kasa/klavye/fareye aktarılıyor",
+                            "Ambience color forwarded to case/keyboard/mouse"))
+        if self.kasa is not None:
+            try:
+                self.kasa.renk_gonder(rgb)
+            except Exception:
+                pass
+        if self.cevre is not None:
+            try:
+                self.cevre.renk_gonder(rgb)
+            except Exception:
+                pass
+
     def _ambiyans_yokla(self) -> None:
         try:
             if not self._amb_islemi_suruyor:
@@ -3634,6 +3898,10 @@ class KontrolUygulamasi:
         if self._cikis_yapiliyor:
             self.root.after(50, self._periyodik)
             return
+        try:
+            self._amb_renk_ilet()
+        except Exception:
+            pass
         try:
             while True:
                 mesaj = self._amb_kuyruk.get_nowait()
@@ -3701,11 +3969,13 @@ class KontrolUygulamasi:
         """Arayüzdeki güncel ışık durumunu (sahne / gece yedeği için) sözlük olarak döndürür."""
         tur = ("ekran" if self.ekran_aktif else
                ("tema" if self._tema_aktif else
-                ("efekt" if self._efekt_aktif is not None else "static")))
+                ("anim" if self._anim_aktif else
+                 ("efekt" if self._efekt_aktif is not None else "static"))))
         return {
             "tur": tur, "rgb": list(self._rgb), "parlaklik": int(self.parlaklik),
             "tema": self._tema_aktif, "tema_hiz": float(self.tema_hiz),
             "efekt": self._efekt_aktif, "efekt_hiz": int(self.efekt_hiz),
+            "anim": self._anim_aktif,
             "yon_ileri": bool(self.yon_ileri), "ekran_kaynak": self.ekran_kaynak,
             "acik": bool(self.acik), "kasa_senkron": bool(self.kasa_senkron),
             "kasa_acik": bool(self.kasa_acik),
@@ -3748,13 +4018,16 @@ class KontrolUygulamasi:
         tur = temiz["tur"]
         tema = temiz["tema"]
         efekt = temiz["efekt"]
+        anim = temiz.get("anim")
         acik = bool(temiz["acik"])
         self.acik = acik
         self._tema_aktif = tema if tur == "tema" else None
         self._efekt_aktif = efekt if tur == "efekt" else None
+        self._anim_aktif = anim if tur == "anim" else None
         self.ekran_aktif = (tur == "ekran")
         self._efekt_etiketi_ayarla(self._efekt_aktif)
         self._tema_secimi_guncelle()
+        self._anim_secimi_guncelle()
         self._ekran_arayuz_guncelle()
         # kasa ışıkları
         self.kasa_acik = bool(temiz["kasa_acik"])
@@ -3773,6 +4046,8 @@ class KontrolUygulamasi:
                                  ("parlaklik", self.parlaklik)]
         if tur == "tema" and tema:
             komutlar += [("tema_hiz", self.tema_hiz), ("tema", tema)]
+        elif tur == "anim" and anim:
+            komutlar += [("tema_hiz", self.tema_hiz), ("anim", anim)]
         elif tur == "efekt" and efekt is not None:
             komutlar += [("efekt", efekt), ("efekt_hiz", self.efekt_hiz),
                          ("yon", self.yon_ileri)]
@@ -5181,8 +5456,11 @@ def main() -> None:
             _strip.izleme_baslat(ROOT / "ble-writes.log")
         except Exception:
             pass
+    gizli = any(a in sys.argv[1:] for a in ("--gizli", "--hidden", "--tray", "--minimized"))
     _mutex = _tek_ornek_mutex()
     if _mutex == "var":
+        if gizli:
+            return  # otomatik (tepsi) başlatma: uygulama zaten açık, pencereyi öne getirme
         # Uygulama zaten açık (tepside olabilir): penceresini öne getir ve çık
         if _olay_sinyali(GOSTER_OLAYI):
             return
@@ -5201,7 +5479,7 @@ def main() -> None:
     except Exception:
         OLCEK = 1.0
     _DPI_OLCEK = OLCEK
-    KontrolUygulamasi(kok)
+    KontrolUygulamasi(kok, gizli=gizli)
     kok.mainloop()
 
 

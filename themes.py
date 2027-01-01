@@ -271,6 +271,66 @@ def hesapla(tema_id: str, t: float) -> tuple[float, float, float]:
             max(1.0, min(100.0, float(par))))
 
 
+# --- sabit renk animasyonları -------------------------------------------------
+# Seçili sabit rengin (hue, sat) üzerinde parlaklığı oynatır; tema hızı (tema_hiz) geçerlidir.
+
+def anim_nefes(t: float, h: float, s: float) -> tuple[float, float, float]:
+    """Nefes — yumuşak al/ver (4.8 sn)."""
+    p = 0.5 - 0.5 * math.cos(TAU * t / 4.8)
+    return h, s, 16.0 + 84.0 * p
+
+
+def anim_derin(t: float, h: float, s: float) -> tuple[float, float, float]:
+    """Derin Nefes — yavaş ve koyu (8.4 sn)."""
+    p = 0.5 - 0.5 * math.cos(TAU * t / 8.4)
+    p = p * p * (3.0 - 2.0 * p)
+    return h, s, 6.0 + 94.0 * p
+
+
+def anim_nabiz(t: float, h: float, s: float) -> tuple[float, float, float]:
+    """Nabız — çift vuruşlu kalp atışı (1.6 sn)."""
+    p = (t / 1.6) % 1.0
+    v = 0.0
+    for merkez, gen, guc in ((0.10, 0.055, 1.0), (0.30, 0.065, 0.62)):
+        d = (p - merkez) / gen
+        v = max(v, guc * math.exp(-d * d))
+    return h, s, 10.0 + 90.0 * v
+
+
+def anim_mum(t: float, h: float, s: float) -> tuple[float, float, float]:
+    """Mum — yumuşak, hafif düzensiz titreşim (2.6 sn)."""
+    v = (0.55 + 0.22 * math.sin(t * 2.3) + 0.12 * math.sin(t * 5.1 + 0.7)
+         + 0.07 * math.sin(t * 9.7 + 2.1))
+    return h, s, 42.0 + 58.0 * max(0.0, min(1.0, v))
+
+
+ANIMASYONLAR = [
+    {"id": "breath", "ad": "Nefes", "ad_en": "Breath", "fonk": anim_nefes,
+     "aciklama": "Seçili renk yumuşakça parlar ve söner (4,8 sn)",
+     "aciklama_en": "The selected color softly brightens and fades (4.8 s)"},
+    {"id": "deep", "ad": "Derin Nefes", "ad_en": "Deep Breath", "fonk": anim_derin,
+     "aciklama": "Daha yavaş, daha koyu nefes (8,4 sn)",
+     "aciklama_en": "Slower, deeper breathing (8.4 s)"},
+    {"id": "pulse", "ad": "Nabız", "ad_en": "Pulse", "fonk": anim_nabiz,
+     "aciklama": "Çift vuruşlu kalp atışı (1,6 sn)",
+     "aciklama_en": "Double-beat heartbeat (1.6 s)"},
+    {"id": "candle", "ad": "Mum", "ad_en": "Candle", "fonk": anim_mum,
+     "aciklama": "Yumuşak, hafif titreşimli mum ışığı",
+     "aciklama_en": "Soft, gently flickering candle light"},
+]
+ANIM_FONK = {a["id"]: a["fonk"] for a in ANIMASYONLAR}
+ANIM_AD = {a["id"]: a["ad"] for a in ANIMASYONLAR}
+ANIM_AD_EN = {a["id"]: a.get("ad_en", a["ad"]) for a in ANIMASYONLAR}
+
+
+def anim_hesapla(anim_id: str, t: float, h: float, s: float) -> tuple[float, float, float]:
+    fonk = ANIM_FONK.get(anim_id)
+    if fonk is None:
+        return h % 360, s, 100.0
+    hh, ss, pp = fonk(t, h, s)
+    return hh % 360, max(0.0, min(1000.0, ss)), max(1.0, min(100.0, pp))
+
+
 if __name__ == "__main__":
     # Hızlı doğrulama: her tema 0..120 sn aralığında geçerli değer üretiyor mu?
     for tema in TEMALAR:

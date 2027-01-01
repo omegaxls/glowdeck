@@ -347,6 +347,7 @@ class KlavyeIsik(threading.Thread):
         uygulanan_surum = 0
         hata_bildirildi = False
         yeni_baglanti = False
+        son_hata_log = 0.0
         try:
             while not self._dur:
                 if dev is None:
@@ -384,8 +385,11 @@ class KlavyeIsik(threading.Thread):
                         self._durum["yazim"] = int(self._durum.get("yazim", 0)) + 1
                     self._durum_yaz(acik=bool(renk[0] or renk[1] or renk[2]), renk=tuple(renk))
                 except Exception as e:
-                    if not hata_bildirildi:
+                    # Klavye uykudayken 3,5 sn'de bir yeniden denenir; log 60 sn'de bir yazılır.
+                    simdi = time.monotonic()
+                    if not hata_bildirildi or simdi - son_hata_log >= 60.0:
                         hata_bildirildi = True
+                        son_hata_log = simdi
                         self._log(T(f"Klavye ışığı yazılamadı ({e}); klavye uyuyor olabilir, yeniden denenecek",
                                     f"Could not write keyboard light ({e}); the keyboard may be asleep, will retry"))
                     try:

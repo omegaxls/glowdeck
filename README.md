@@ -60,6 +60,12 @@ switch between **Turkish / English** at runtime from the header.
   `openrgb_case_device`, `openrgb_keyboard_device`, `openrgb_mouse_device`). The keyboard/mouse
   sync toggles and the full-exit off apply to them as well, and the native AJAZZ/Pusat HID drivers
   keep working alongside OpenRGB.
+- **Solid color motion:** **Nefes (Breath)** — soft 4.8 s brighten/fade (16–100%); **Derin Nefes
+  (Deep Breath)** — slower, deeper 8.4 s breath (6–100%); **Nabız (Pulse)** — double-beat 1.6 s
+  heartbeat; **Mum (Candle)** — soft flickering candle light. They animate the selected solid
+  color's brightness (hue/saturation stay the same). Picking another color while a motion is active
+  keeps it running with the new color; the theme speed slider (0.5×–2.0×) applies; pressing the
+  active button again or **Back to solid color** stops it. Saved in scenes and on exit.
 - **Color:** RGB sliders, live preview and a 15-color palette — Red `#FF0000`, Orange `#FF6E14`,
   **Amber `#FFA000`**, Yellow `#FFFF00`, Lime, Green, **Turquoise `#40E0D0`**, Cyan, Blue, Indigo,
   Purple, Pink, White, Warm white, Daylight (hover shows the color name on the swatch).
@@ -204,8 +210,13 @@ The ambience process can also run on its own (the control app starts it with
   **Brightness cap ▸** (25/50/75/100%), **Settings…** (sliders panel: mode, fps, brightness,
   saturation, smoothing, threshold, minimum brightness, flags, music source), **Exit**.
 - **Desktop helpers:** `start.bat` (hidden, tray icon), `game.bat` (`--mod game`),
-  `stop.bat`, `autostart.bat` (creates the `GlowDeckAmbiyans` scheduled task, starts 20 s after logon
-  with `autostart_mode`), `autostart-remove.bat`, `GlowDeck.bat`.
+  `stop.bat`, `autostart.bat` (creates two logon tasks: **`GlowDeckAmbiyans`** — background strip
+  ambience 20 s after logon with `autostart_mode`; **`GlowDeckTepsi`** — GlowDeck in the tray 35 s
+  after logon via `--gizli`, so case/keyboard/mouse lights also turn on. While the background
+  ambience runs it keeps driving the strip and the tray app forwards its live color over local UDP
+  `127.0.0.1:47650`, so case/keyboard/mouse follow the ambience; the first click on a color, theme
+  or effect lets the app take over the strip as before), `autostart-remove.bat` (removes both
+  tasks), `GlowDeck.bat`.
 - **Lock / shutdown / sleep:** on screen lock the strip is turned off and restored when unlocked
   (`settings.json` → `turn_off_on_lock: true`); on shutdown/logoff and before sleep the strip is
   turned off, and on resume the connection and last color are refreshed.
@@ -271,6 +282,9 @@ breathes); the `brightness` cap always applies.
   `.venv\Scripts\python.exe control.py`
 - Close the control app completely (lights off): `GlowDeck.exe --cikis`
   (closing the window with X only minimizes to tray)
+- Start minimized to tray: `GlowDeck.exe --gizli` (aliases `--hidden`, `--tray`, `--minimized`);
+  used by the `GlowDeckTepsi` logon task. If the background ambience is already running, a hidden
+  start keeps it (does not take over the strip) and only syncs case/keyboard/mouse.
 - Language: `GlowDeck.exe --dil en` (or `--lang tr`); persistent choice in `language.txt`
 - Build the exe:
 

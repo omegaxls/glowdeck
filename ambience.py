@@ -17,6 +17,7 @@ import json
 import math
 import os
 import signal
+import socket
 import sys
 import threading
 import time
@@ -37,6 +38,32 @@ else:
 AYAR_DOSYA = ROOT / "settings.json"
 PID_DOSYA = ROOT / "ambience.pid"
 HATA_DOSYA = ROOT / "ambience.log"
+RENK_UDP_PORT = 47650  # canlı renk yayını (127.0.0.1) — GlowDeck kasa/klavye/fare takibi
+
+_renk_soket = None
+
+
+def renk_yayinla_rgb(rgb: tuple[int, int, int]) -> None:
+    """Canlı rengi 127.0.0.1:RENK_UDP_PORT adresine UDP ile bildirir."""
+    global _renk_soket
+    try:
+        if _renk_soket is None:
+            _renk_soket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        r, g, b = (max(0, min(255, int(c))) for c in rgb)
+        _renk_soket.sendto(bytes((r, g, b)), ("127.0.0.1", RENK_UDP_PORT))
+    except Exception:
+        pass
+
+
+def renk_yayinla(hue: float, sat: float, par: float) -> None:
+    """(hue 0-360, sat 0-1000, parlaklik %) → RGB'ye çevirip yayınlar."""
+    if par <= 0:
+        renk_yayinla_rgb((0, 0, 0))
+        return
+    r, g, b = colorsys.hsv_to_rgb((hue % 360) / 360.0,
+                                  max(0.0, min(1000.0, sat)) / 1000.0,
+                                  max(0.0, min(100.0, par)) / 100.0)
+    renk_yayinla_rgb((round(r * 255), round(g * 255), round(b * 255)))
 
 MODLAR = ("window", "game", "movie", "music", "dune", "average", "dominant", "edge")
 
@@ -795,6 +822,7 @@ async def calis(ayar: dict) -> None:
                 # ana asyncio döngüsünde güç komutunu çalıştırıp bekle (wndproc'u ≤0.45 sn tut)
                 fut = asyncio.run_coroutine_threadsafe(dev._write(_kapatma_cercevesi()), dongu_loop)
                 fut.result(timeout=0.45)
+            renk_yayinla_rgb((0, 0, 0))
             if olay == "uyku":
                 log_yaz("Uyku oncesi isiklar kapatildi")
             else:
@@ -875,6 +903,7 @@ async def calis(ayar: dict) -> None:
                 try:
                     if led_kapali:
                         await dev._write(_kapatma_cercevesi())
+                        renk_yayinla_rgb((0, 0, 0))
                         log_yaz("Isiklar kapatildi (" + ("duraklatildi" if duraklat else "ekran kilitli") + ")")
                     else:
                         # son bilinen rengi hemen geri yaz (siyah ekranda bile açık kalsın)
@@ -976,6 +1005,7 @@ async def calis(ayar: dict) -> None:
                     if par != son_p:
                         await dev._write(_frame_bright(par), response=False)
                     son_h, son_s, son_p = hue, sat, par
+                    renk_yayinla(hue, sat, par)
                     zorla_yaz = False
                     kare += 1
                     if kare == 1:
@@ -1018,6 +1048,7 @@ async def calis(ayar: dict) -> None:
         try:
             if ayar.get("turn_off_on_exit") or KONTROL.get("cikis"):
                 await dev._write(_kapatma_cercevesi())
+                renk_yayinla_rgb((0, 0, 0))
             await dev.disconnect()
         except Exception:
             pass
