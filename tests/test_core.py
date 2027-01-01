@@ -192,5 +192,90 @@ class TemaTestleri(unittest.TestCase):
                 self.assertTrue(1.0 <= p <= 100.0, t["id"])
 
 
+class YardimciTestleri(unittest.TestCase):
+    def test_renk_donusumleri(self):
+        import control_util as cu
+        self.assertEqual(cu.hex_rgb((255, 128, 0)), "#ff8000")
+        self.assertEqual(cu.hex_rgb((-5, 300, 16)), "#00ff10")
+        self.assertEqual(cu.rgb_hex("#ff8000"), (255, 128, 0))
+        self.assertEqual(cu.hsv_den_rgb(0, 1000, 100), (255, 0, 0))
+        self.assertEqual(cu.hsv_den_rgb(120, 1000, 100), (0, 255, 0))
+        h, s = cu.rgb_den_hs(0, 0, 255)
+        self.assertAlmostEqual(h, 240.0, places=3)
+        self.assertAlmostEqual(s, 1000.0, places=3)
+        # control.py aynı fonksiyonları sunmaya devam ediyor
+        self.assertIs(control.hsv_den_rgb, cu.hsv_den_rgb)
+        self.assertIs(control.durum_cevir, cu.durum_cevir)
+
+    def test_kisa_ve_hs_fark(self):
+        import control_util as cu
+        self.assertEqual(cu._kisa("abc", 10), "abc")
+        self.assertEqual(cu._kisa("abcdefghij", 5), "abcd…")
+        self.assertEqual(cu._kisa("a\nb"), "a b")
+        self.assertEqual(cu._hs_fark((0.0, 0.0), (0.0, 0.0)), 0.0)
+        # 350° ile 10° arası fark 20° olmalı (dairesel)
+        self.assertAlmostEqual(cu._hs_fark((350.0, 0.0), (10.0, 0.0)), 16.0, places=6)
+        self.assertAlmostEqual(cu._hs_fark((0.0, 100.0), (0.0, 0.0)), 4.0, places=6)
+
+    def test_kapatma_cercevesi_sabit(self):
+        import control_util as cu
+        self.assertEqual(cu._kapatma_cercevesi(),
+                         bytes([0xBC, 0x05, 0x06, 0x00, 0x01, 0x00, 0x00, 0x00, 0x00, 0x00, 0x55]))
+
+
+class BleIsciTestleri(unittest.TestCase):
+    def test_worker_sinifi_ayni(self):
+        import control_worker as cw
+        self.assertIs(control.BleKontrol, cw.BleKontrol)
+        self.assertTrue(issubclass(cw.BleKontrol, __import__("threading").Thread))
+
+    def test_baslangic_durumu_ve_snapshot(self):
+        import control_worker as cw
+        b = cw.BleKontrol(None, {
+            "tur": "anim", "anim": "candle", "rgb": [255, 87, 0],
+            "parlaklik": 80, "tema_hiz": 1.5, "ekran_kaynak": "tum",
+        })
+        s = b.snapshot()
+        self.assertEqual(s["tur"], "anim")
+        self.assertEqual(s["anim"], "candle")
+        self.assertEqual(s["rgb"], [255, 87, 0])
+        self.assertEqual(s["parlaklik"], 80)
+        self.assertEqual(s["tema_hiz"], 1.5)
+        self.assertEqual(s["ekran_kaynak"], "tum")
+        self.assertFalse(b.paylasim["bagli"])
+        self.assertEqual(b.paylasim["metin"], "Başlatılıyor…")
+
+    def test_gecersiz_baslangic_guvenli(self):
+        import control_worker as cw
+        b = cw.BleKontrol(None, {"tur": "anim", "anim": "yok", "efekt": 999,
+                                 "parlaklik": 0, "ekran_kaynak": "xyz"})
+        s = b.snapshot()
+        self.assertEqual(s["tur"], "static")
+        self.assertIsNone(s["anim"])
+        self.assertIsNone(s["efekt"])
+        # 0/None parlaklık varsayılan 100'e düşer (mevcut davranış), aşırı değer kırpılır
+        self.assertEqual(s["parlaklik"], 100)
+        self.assertEqual(s["ekran_kaynak"], "pencere")
+        self.assertEqual(cw.BleKontrol(None, {"parlaklik": 250}).snapshot()["parlaklik"], 100)
+        self.assertEqual(cw.BleKontrol(None, {"parlaklik": -5}).snapshot()["parlaklik"], 1)
+
+    def test_komut_kuyrugu_ve_birak(self):
+        import control_worker as cw
+        b = cw.BleKontrol(None, {})
+        b.komut_gonder("renk", 1, 2, 3)
+        b.komut_gonder("parlaklik", 50)
+        self.assertEqual(len(b._kuyruk), 2)
+        b.birak()
+        self.assertTrue(b.birak_mi())
+        self.assertEqual(b._kuyruk, [])
+        b.devral()
+        self.assertFalse(b.birak_mi())
+        b.komut_gonder("ac")
+        self.assertEqual(b._kuyruk, [("ac",)])
+        b._dur = True
+        b.komut_gonder("kapali")
+        self.assertEqual(len(b._kuyruk), 1)
+
+
 if __name__ == "__main__":
     unittest.main()
