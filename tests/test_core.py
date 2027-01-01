@@ -21,6 +21,60 @@ import peripheral_lights
 import themes
 
 
+class ZamanlamaTestleri(unittest.TestCase):
+    def test_hhmm_coz_ve_dakika(self):
+        import control_schema as cs
+        self.assertEqual(cs.hhmm_coz("9:5"), "09:05")
+        self.assertEqual(cs.hhmm_coz("21.30"), "21:30")
+        self.assertEqual(cs.hhmm_coz("2100"), "21:00")
+        self.assertEqual(cs.hhmm_coz("24:00"), None)
+        self.assertEqual(cs.hhmm_coz("abc"), None)
+        self.assertEqual(cs.hhmm_coz(""), None)
+        self.assertEqual(cs.hhmm_dakika("08:30", 0), 510)
+        self.assertEqual(cs.hhmm_dakika("bozuk", 123), 123)
+
+    def test_zaman_icinde_gece_yarisi_asimi(self):
+        import control_schema as cs
+        self.assertTrue(cs.zaman_icinde(30, 0, 60))
+        self.assertFalse(cs.zaman_icinde(60, 0, 60))
+        self.assertFalse(cs.zaman_icinde(30, 30, 30))
+        self.assertTrue(cs.zaman_icinde(23 * 60, 21 * 60, 7 * 60))
+        self.assertTrue(cs.zaman_icinde(6 * 60, 21 * 60, 7 * 60))
+        self.assertFalse(cs.zaman_icinde(12 * 60, 21 * 60, 7 * 60))
+
+
+class SahneleriOkumaTestleri(unittest.TestCase):
+    def test_sahneleri_oku_gecersizleri_atar_ve_sinirlar(self):
+        import control_schema as cs
+        self.assertEqual(cs.sahneleri_oku(None), [])
+        self.assertEqual(cs.sahneleri_oku("metin"), [])
+        ham = [
+            {"ad": "Bir", "tur": "static", "rgb": [1, 2, 3]},
+            {"ad": "", "tur": "static"},
+            "bozuk",
+            {"ad": "İki", "tur": "anim", "anim": "candle"},
+            {"ad": "Üç", "tur": "tema", "tema": "dune"},
+            {"ad": "Dört", "tur": "static"},
+            {"ad": "Beş", "tur": "static"},
+        ]
+        sonuc = cs.sahneleri_oku(ham)
+        self.assertLessEqual(len(sonuc), cs.SAHNE_EN_FAZLA)
+        self.assertEqual([s["ad"] for s in sonuc], ["Bir", "İki", "Üç", "Dört"])
+        self.assertEqual(sonuc[1]["tur"], "anim")
+        self.assertEqual(sonuc[1]["anim"], "candle")
+        self.assertEqual(sonuc[0]["id"], "k1")
+
+    def test_hazir_sahneler_gecerli(self):
+        import control_schema as cs
+        for s in cs.HAZIR_SAHNELER:
+            t = cs.sahne_temizle(s)
+            self.assertIsNotNone(t, s.get("id"))
+            self.assertEqual(t["id"], s["id"])
+        self.assertIn("tur", cs.KONTROL_VARSAYILAN)
+        self.assertIn("anim", cs.KONTROL_VARSAYILAN)
+        self.assertIn("gece_rgb", cs.VARSAYILAN_ZAMANLAMA)
+
+
 class AnimasyonTestleri(unittest.TestCase):
     def test_animasyon_listesi_ve_araliklar(self):
         self.assertGreaterEqual(len(themes.ANIMASYONLAR), 4)
