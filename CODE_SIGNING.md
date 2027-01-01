@@ -4,10 +4,24 @@
 
 This policy applies to official Windows releases of **GlowDeck** from the
 public repository [`omegaxls/glowdeck`](https://github.com/omegaxls/glowdeck).
-The project is applying for free code signing through the SignPath Foundation
-open-source programme. Until onboarding is complete and the production
-certificate is active, releases are unsigned and Windows SmartScreen may show
-an "Unknown publisher" warning.
+
+## Current status (January 2027)
+
+The project applied to the SignPath Foundation open-source programme on
+31 December 2026. On 1 January 2027 the Foundation declined the application at
+this time: its programme is intended for projects with an established level of
+public visibility (GitHub stars, forks, contributors, external articles,
+independent references or discussions, institutional backing, sustained
+activity). The Foundation encouraged the project to keep developing it and to
+reapply once it has gained broader recognition.
+
+Until a SignPath onboarding or another signing certificate is active, releases
+are **unsigned** and Windows SmartScreen may show an "Unknown publisher"
+warning. Unsigned releases are published as clearly labelled builds with
+`SHA256SUMS.txt` (and pre-release tags such as `v1.2.0-beta.1`) by
+`.github/workflows/release.yml`. The signing steps below describe the process
+that will be used if a future application is approved and the SignPath
+secrets/variables are configured.
 
 ## What is signed
 
@@ -38,8 +52,11 @@ the SignPath artifact configuration is in
    writes `SHA256SUMS.txt`, and only then publishes the signed files on the
    GitHub Release.
 
-An artifact is never published if signing fails, its origin is unclear, or its
-signature does not verify. Signed files are not modified after signing.
+When SignPath is configured, an artifact is never published if signing fails,
+its origin is unclear, or its signature does not verify. Signed files are not
+modified after signing. When SignPath is not configured, a version tag
+publishes an **unsigned** release with `SHA256SUMS.txt` and a clear unsigned
+notice instead.
 
 ## Team roles
 

@@ -12,6 +12,8 @@
 rounded window — no Python install, no console window, lives in the system tray. Fully bilingual:
 switch between **Turkish / English** at runtime from the header.
 
+![GlowDeck main window](docs/screenshot.png)
+
 > The strip is single-zone analog RGB, so all LEDs show the same color. Per-LED ambience needs an
 > addressable strip (WS2812B + ESP32/WLED).
 > While the phone app is connected to the strip, the PC cannot connect — close the phone app.
@@ -145,40 +147,46 @@ State is stored in `control-settings.json` and the log in `control.log` (next to
   (`control.log.1`, `ambience.log.1`, `ble-writes.log.1`); ambience `--ayar` reset keeps
   `openrgb_exe` and `mac`; tray settings are bilingual.
 - **Uninstall cleanup** — the `GlowDeckAmbiyans` scheduled task is removed on uninstall.
-- **Version info and signing preparation** — `GlowDeck.exe` now carries ProductName /
-  FileVersion / CompanyName; the installer is `GlowDeckSetup-1.2.0.exe`; a SignPath Foundation
-  policy (`CODE_SIGNING.md`) and GitHub Actions workflow (`.github/workflows/release.yml`) are
-  ready for free code signing.
+- **Version info and signing preparation** — `GlowDeck.exe` carries ProductName /
+  FileVersion / CompanyName; the installer is `GlowDeckSetup-1.2.0.exe`. The project applied to
+  the SignPath Foundation free code-signing programme in December 2026; the application was not
+  approved at this time because the Foundation requires more public visibility. Releases are
+  therefore **unsigned** for now; a signing policy (`CODE_SIGNING.md`) and GitHub Actions
+  workflow (`.github/workflows/release.yml`) are ready for signing if a future application is
+  approved.
 
 ## Security, code signing and the "Windows protected your PC" warning
 
 The app is open source (MIT) and its source lives in this repository. Windows SmartScreen shows an
 **"Unknown publisher"** warning for unsigned files or files without enough download history; it is
-not a virus detection. Official releases are signed through the SignPath Foundation free code
-signing programme.
+not a virus detection. Current releases are **unsigned**: the project applied to the SignPath
+Foundation free code-signing programme in December 2026, but the Foundation declined at this time
+because the project does not yet have enough public visibility, and will accept a new application
+after the project gains broader recognition.
 
-- **Verify the signature (PowerShell):**
+- **Verify your download (PowerShell):**
 
   ```powershell
   Get-AuthenticodeSignature .\GlowDeckSetup-1.2.0.exe | Format-List Status, SignerCertificate
   Get-FileHash .\GlowDeckSetup-1.2.0.exe -Algorithm SHA256
   ```
 
-  The download is authentic when `Status` is **Valid**, the signer is **SignPath Foundation**, and
-  the SHA-256 matches `SHA256SUMS.txt` from the same release.
-- **If it is not signed yet ("NotSigned"):** the release may still be in SignPath review; verify
-  against `SHA256SUMS.txt` on the GitHub Release page and optionally scan the file on VirusTotal.
+  Compare the SHA-256 with `SHA256SUMS.txt` from the same release. The current unsigned builds
+  show `NotSigned` in `Get-AuthenticodeSignature`; if a future release is signed, `Status` must be
+  **Valid** with signer **SignPath Foundation**.
 - **VirusTotal:** scan results for every build (hashes, report links and heuristic detections) are
-  recorded in [VTRESULTS.md](VTRESULTS.md) and updated automatically after each release.
-- Click **More info → Run anyway** in the installer. Windows 11 Smart App Control may block the
-  app until the signature is active.
+  recorded in [VTRESULTS.md](VTRESULTS.md) and updated automatically after each release. Heuristic
+  detections on unsigned PyInstaller executables (for example `Trojan:Win32/Wacatac`) are known
+  false positives; the full source is in this repository.
+- Click **More info → Run anyway** in the installer after checking the checksum. Windows 11
+  Smart App Control may block unsigned apps.
 - The app only talks to the local BLE strip, the `127.0.0.1:6742` OpenRGB server and supported HID
   devices; its only network request is the GitHub Releases update check. No telemetry; settings and
   logs stay on your PC.
 
-**Code signing policy:** Free code signing provided by [SignPath.io](https://signpath.io),
-certificate by [SignPath Foundation](https://signpath.org) — details in
-[CODE_SIGNING.md](CODE_SIGNING.md).
+**Code signing policy:** The project intends to sign official releases through the free
+[SignPath.io](https://signpath.io) / [SignPath Foundation](https://signpath.org) programme if a
+future application is approved — details in [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Install (Windows)
 
@@ -315,8 +323,9 @@ breathes); the `brightness` cap always applies.
 - Build the installer:
   `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\GlowDeckSetup.iss` → `release\GlowDeckSetup-1.2.0.exe`
   (build/copy the exe first; script: `installer\GlowDeckSetup.iss`, languages: `installer\lang_tr.txt`,
-  `installer\lang_en.txt`). Signed releases are built by GitHub Actions on a `v1.2.0` tag; see
-  `CODE_SIGNING.md` for SignPath setup.
+  `installer\lang_en.txt`). Releases are built by GitHub Actions on a version tag (`v1.2.0` or a
+  pre-release tag such as `v1.2.0-beta.1`); without SignPath credentials the workflow publishes an
+  unsigned release with `SHA256SUMS.txt`. See `CODE_SIGNING.md` for SignPath setup.
 - Ambience standalone: `.venv\Scripts\python.exe ambience.py --mod game`
   (test: `--sure 10 --istatistik --tepsi-yok`)
 - Single-color / protocol test: `.venv\Scripts\python.exe strip_cli.py red`
@@ -345,7 +354,9 @@ breathes); the `brightness` cap always applies.
 - `version_info.txt` — Windows version info for the exe (ProductName, FileVersion, CompanyName)
 - `installer/` — Inno Setup script (`GlowDeckSetup.iss`) and language files
 - `CODE_SIGNING.md`, `.github/workflows/release.yml`, `.github/signpath/artifact-configuration.xml`
-  — SignPath Foundation signing policy, build/sign/release workflow and artifact configuration
+  — code signing status/policy, build/sign/release workflow and SignPath artifact configuration
+- `docs/screenshot.png` — main window screenshot used in the README
+- `.github/ISSUE_TEMPLATE/` — bug report / feature request templates
 - `start.bat`, `game.bat`, `stop.bat`, `stop.vbs`, `start-hidden.vbs`, `autostart*.bat/.ps1`,
   `GlowDeck.bat` — launchers and autostart helpers
 - `.github/FUNDING.yml`, `LICENSE` (MIT), `CONTRIBUTING.md`

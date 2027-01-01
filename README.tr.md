@@ -13,6 +13,8 @@ Windows uygulamasıdır. Tek koyu, yuvarlak köşeli pencere — Python kurulumu
 penceresi açılmaz, sistem tepsisinde yaşar. Tamamen iki dilli: başlıktan **Türkçe / English**
 arasında anında geçebilirsin.
 
+![GlowDeck ana pencere](docs/screenshot.png)
+
 > Şerit tek bölgeli analog RGB'dir; tüm LED'ler aynı rengi gösterir. Bölgesel ambiyans için
 > adreslenebilir şerit (WS2812B + ESP32/WLED) gerekir.
 > Telefondaki şerit uygulaması şeride bağlıyken PC bağlanamaz; telefon uygulamasını kapat.
@@ -151,37 +153,43 @@ Durum `control-settings.json`, işlem kaydı `control.log` dosyasında (exe'nin 
   sıfırlarken `openrgb_exe` ve `mac` ayarlarını korur; tepsi ayarları Türkçe/İngilizce.
 - **Kaldırma temizliği** — kaldırma sırasında `GlowDeckAmbiyans` (ve önceki adın) zamanlanmış görevi
   silinir.
-- **Sürüm bilgisi ve imzalama hazırlığı** — `GlowDeck.exe` artık ProductName / FileVersion /
-  CompanyName bilgisi taşır; ücretsiz SignPath Foundation imzası için politika (`CODE_SIGNING.md`)
-  ve GitHub Actions iş akışı (`.github/workflows/release.yml`) hazırlandı.
+- **Sürüm bilgisi ve imzalama hazırlığı** — `GlowDeck.exe` ProductName / FileVersion /
+  CompanyName bilgisi taşır; kurulum dosyası `GlowDeckSetup-1.2.0.exe`. Proje Aralık 2026'da
+  SignPath Foundation'ın ücretsiz imza programına başvurdu; Foundation daha fazla kamu görünürlüğü
+  istediği için başvuru şu an onaylanmadı. Bu yüzden sürümler şimdilik **imzasız**; ileride
+  onay alınırsa imzalama için politika (`CODE_SIGNING.md`) ve GitHub Actions iş akışı
+  (`.github/workflows/release.yml`) hazır.
 
 ## Güvenlik, imzalama ve "Windows korumalı PC" uyarısı
 
 Uygulama açık kaynaklıdır (MIT) ve kaynak kodu bu depodadır. Windows SmartScreen, imzasız ya da
 henüz yeterli indirme geçmişi olmayan dosyalarda **"Bilinmeyen yayıncı"** uyarısı gösterir; bu bir
-virüs tespiti değildir. Resmi sürümler SignPath Foundation'ın ücretsiz imza programıyla imzalanır.
+virüs tespiti değildir. Mevcut sürümler **imzasızdır**: proje Aralık 2026'da SignPath Foundation'ın
+ücretsiz imza programına başvurdu, ancak Foundation yeterli kamu görünürlüğü olmadığı için başvuruyu
+şu an onaylamadı; proje daha geniş tanınırlık kazandıktan sonra yeniden başvurabilir.
 
-- **İmzayı doğrula (PowerShell):**
+- **İndirdiğini doğrula (PowerShell):**
 
   ```powershell
   Get-AuthenticodeSignature .\GlowDeckSetup-1.2.0.exe | Format-List Status, SignerCertificate
   Get-FileHash .\GlowDeckSetup-1.2.0.exe -Algorithm SHA256
   ```
 
-  `Status` **Valid**, imzalayan **SignPath Foundation** ve SHA-256 aynı sürümdeki `SHA256SUMS.txt`
-  ile aynıysa dosya güvenlidir.
-- **İmza henüz yoksa ("NotSigned"):** sürüm SignPath incelemesinde olabilir; dosyayı GitHub
-  Releases sayfasındaki `SHA256SUMS.txt` ile doğrula, istersen VirusTotal'de tara.
+  SHA-256 değerini aynı sürümdeki `SHA256SUMS.txt` ile karşılaştır. Şu anki imzasız derlemelerde
+  `Get-AuthenticodeSignature` **NotSigned** gösterir; ileride imzalı bir sürüm çıkarsa `Status`
+  **Valid**, imzalayan **SignPath Foundation** olmalıdır.
 - **VirusTotal:** her derlemenin tarama sonuçları (hash'ler, rapor bağlantıları ve sezgisel
   uyarılar) [VTRESULTS.md](VTRESULTS.md) dosyasında tutulur ve her sürümden sonra otomatik güncellenir.
-- Kurulumda **Ek bilgi → Yine de çalıştır** adımı yeterlidir. Windows 11 Smart App Control açıksa
-  imza tamamlanana kadar engelleyebilir.
+  İmzasız PyInstaller ikililerindeki sezgisel uyarılar (ör. `Trojan:Win32/Wacatac`) bilinen yanlış
+  pozitiflerdir; kaynak kodun tamamı bu depodadır.
+- Checksum'ı doğruladıktan sonra kurulumda **Ek bilgi → Yine de çalıştır** adımı yeterlidir.
+  Windows 11 Smart App Control açıksa imzasız uygulamaları engelleyebilir.
 - Program yalnızca yerel BLE şeridi, `127.0.0.1:6742` OpenRGB sunucusu ve desteklenen HID
   cihazlarıyla konuşur; ağ üzerinden yalnızca GitHub Releases güncelleme denetimi yapar. Telemetri
   yoktur, ayarlar ve loglar bilgisayarında kalır.
 
-**Code signing policy:** Free code signing provided by [SignPath.io](https://signpath.io),
-certificate by [SignPath Foundation](https://signpath.org) — ayrıntılar:
+**Code signing policy:** Proje, ileride onay alırsa resmi sürümleri [SignPath.io](https://signpath.io) /
+[SignPath Foundation](https://signpath.org) ücretsiz imza programıyla imzalamayı planlıyor — ayrıntılar:
 [CODE_SIGNING.md](CODE_SIGNING.md).
 
 ## Kurulum (Windows)
@@ -320,7 +328,9 @@ Profil notu: `game`, `movie`, `music` ve `dune` modları `saturation` / `smoothi
   `"C:\Program Files\Inno Setup 7\ISCC.exe" installer\GlowDeckSetup.iss` → `release\GlowDeckSetup-1.2.0.exe`
   (önce exe'yi derleyip köke kopyala; betik: `installer\GlowDeckSetup.iss`, diller:
   `installer\lang_tr.txt`, `installer\lang_en.txt`). İmzalı sürüm GitHub Actions'da
-  `v1.2.0` etiketiyle derlenir; SignPath ayarları için bkz. `CODE_SIGNING.md`.
+  sürüm etiketiyle (`v1.2.0` ya da `v1.2.0-beta.1` gibi ön sürüm etiketi) derlenir; SignPath
+  bilgileri tanımlı değilse iş akışı `SHA256SUMS.txt` ile imzasız bir sürüm yayınlar. SignPath
+  ayarları için bkz. `CODE_SIGNING.md`.
 - Ambiyans tek başına: `.venv\Scripts\python.exe ambience.py --mod game`
   (test: `--sure 10 --istatistik --tepsi-yok`)
 - Tek renk / protokol testi: `.venv\Scripts\python.exe strip_cli.py kirmizi`
@@ -350,7 +360,9 @@ Profil notu: `game`, `movie`, `music` ve `dune` modları `saturation` / `smoothi
 - `version_info.txt` — exe'nin Windows sürüm bilgisi (ProductName, FileVersion, CompanyName)
 - `installer/` — Inno Setup betiği (`GlowDeckSetup.iss`) ve dil dosyaları
 - `CODE_SIGNING.md`, `.github/workflows/release.yml`, `.github/signpath/artifact-configuration.xml`
-  — SignPath Foundation imza politikası, derleme/imzalama/yayın iş akışı ve imza yapılandırması
+  — imzalama durumu/politikası, derleme/imzalama/yayın iş akışı ve SignPath yapılandırması
+- `docs/screenshot.png` — README'de kullanılan ana pencere ekran görüntüsü
+- `.github/ISSUE_TEMPLATE/` — hata bildirimi / özellik isteği şablonları
 - `start.bat`, `game.bat`, `stop.bat`, `stop.vbs`, `start-hidden.vbs`, `autostart*.bat/.ps1`,
   `GlowDeck.bat` — başlatıcılar ve otomatik başlatma yardımcıları
 - `.github/FUNDING.yml`, `LICENSE` (MIT), `CONTRIBUTING.md`
