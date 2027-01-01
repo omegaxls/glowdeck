@@ -173,7 +173,7 @@ jobs:
             if ($sig.SignerCertificate.Subject -notmatch 'SignPath Foundation') {
               throw "Unexpected signer for $($f.Name): $($sig.SignerCertificate.Subject)"
             }
-            $hash = (Get-FileHash -FilePath $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $hash = (Get-FileHash -Path $f.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             $lines += "$hash  $($f.Name)"
           }
           $lines | Set-Content -Path signed\SHA256SUMS.txt -Encoding utf8
@@ -193,7 +193,7 @@ jobs:
         shell: pwsh
         run: |
           $lines = Get-ChildItem -Path signpath-input -Filter *.exe | Sort-Object Name | ForEach-Object {
-            $hash = (Get-FileHash -FilePath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
+            $hash = (Get-FileHash -Path $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()
             "$hash  $($_.Name)"
           }
           $lines | Set-Content -Path signpath-input\SHA256SUMS.txt -Encoding utf8
