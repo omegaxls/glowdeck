@@ -500,11 +500,17 @@ class BleKontrol(threading.Thread):
         h, s, par = temalar.anim_hesapla(self.anim_ad or "breath", self._tema_t, self.h, self.s)
         par_top = max(1, min(100, int(round(par * self.parlaklik / 100.0))))
         if zorla or self._son_tema_hs is None or _hs_fark(self._son_tema_hs, (h, s)) >= 1.0:
-            await dev._write(build_color_hs(h, s), response=False)
+            # Renk hareketinde ton/doygunluk sabittir; renk çerçevesi yalnızca başlarken
+            # veya kullanıcı rengi değiştirince gider. Tek yanıtsız yazma BLE modülünde
+            # sessizce düşebileceği için bu çerçeve tekrarlı ve yanıtlı yazılır.
+            await self._yaz(dev, build_color_hs(h, s))
             self._son_tema_hs = (h, s)
             self._yazim += 1
         if zorla or self._son_tema_par is None or self._son_tema_par != par_top:
-            await dev._write(build_brightness(par_top), response=False)
+            if zorla:
+                await self._yaz(dev, build_brightness(par_top))
+            else:
+                await dev._write(build_brightness(par_top), response=False)
             self._son_tema_par = par_top
             self._yazim += 1
         self._yayin_rgb(hsv_den_rgb(h, s, par_top))
