@@ -21,6 +21,11 @@ switch between **Turkish / English** at runtime from the header.
 
 ## Features
 
+- **Main window layout:** the header (connection, live color, Settings, language, Exit), the scene
+  bar and the always-visible power + brightness strip stay on top; the rest is organized into three
+  tabs — **Color** (solid color, RGB sliders, palette, solid-color motion and the Devices card for
+  case/keyboard/mouse status and quick toggles), **Themes & Effects** (theme tiles, theme speed,
+  device effects) and **Screen & Ambience** (auto color from screen + ambience modes).
 - **Light:** On/Off (visual off = brightness 0.1%; the device power-off command is never used
   because this hardware does not wake up from it) and a brightness slider.
 - **Case lights (OpenRGB):** the app talks to the OpenRGB SDK server on TCP 6742. If `OpenRGB.exe`

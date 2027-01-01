@@ -22,6 +22,11 @@ arasında anında geçebilirsin.
 
 ## Özellikler
 
+- **Ana pencere düzeni:** başlık (bağlantı, canlı renk, Ayarlar, dil, Çıkış), sahne çubuğu ve her
+  zaman görünen güç + parlaklık şeridi üstte kalır; gerisi üç sekmede toplanır — **Renk** (sabit
+  renk, RGB sürgüleri, palet, sabit renk hareketi ve kasa/klavye/fare durumu ile hızlı aç/kapat
+  düğmelerini taşıyan Cihazlar kartı), **Temalar & Efektler** (tema kutuları, tema hızı, cihaz
+  efektleri) ve **Ekran & Ambiyans** (ekrandan otomatik renk + ambiyans modları).
 - **Işık:** Aç/Kapat (görünürde kapatma = parlaklık %0,1; cihazın güç kapatma komutu hiç
   kullanılmaz çünkü bu donanım ondan geri açılmıyor) ve parlaklık sürgüsü.
 - **Kasa ışıkları (OpenRGB):** OpenRGB SDK sunucusuyla TCP 6742 üzerinden konuşur.

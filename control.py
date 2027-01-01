@@ -2638,24 +2638,62 @@ class KontrolUygulamasi:
         # ---- sahne çubuğu (hazır + kayıtlı sahneler, playlist)
         self._kur_sahne_cubugu(kok)
 
-        # ---- gövde: iki sütun
+        # ---- güç + parlaklık şeridi (her zaman görünür)
+        self._kur_guc_karti(kok)
+
+        # ---- sekmeler: Renk · Temalar & Efektler · Ekran & Ambiyans
+        self._kur_sekme_cubugu(kok)
+
+        # ---- sekme içerikleri (aynı hücrede yığılır; etkin olan öne alınır)
         govde = tk.Frame(kok, bg=BG)
         govde.pack(fill="both", expand=True, padx=S(20), pady=(0, S(4)))
-        govde.columnconfigure(0, weight=5, uniform="kolon")
-        govde.columnconfigure(1, weight=6, uniform="kolon")
         govde.rowconfigure(0, weight=1)
+        govde.columnconfigure(0, weight=1)
         self._govde = govde
-        sol_kol = tk.Frame(govde, bg=BG)
-        sol_kol.grid(row=0, column=0, sticky="nsew", padx=(0, S(10)))
-        sag_kol = tk.Frame(govde, bg=BG)
-        sag_kol.grid(row=0, column=1, sticky="nsew", padx=(S(10), 0))
+        if getattr(self, "_aktif_sekme", "renk") not in ("renk", "temalar", "ekran"):
+            self._aktif_sekme = "renk"
 
-        self._kur_isik_karti(sol_kol)
-        self._kur_renk_karti(sol_kol)
-        self._kur_efekt_karti(sol_kol)
-        self._kur_ekran_karti(sol_kol)
-        self._kur_tema_karti(sag_kol)
-        self._kur_ambiyans_karti(sag_kol)
+        # 1) Renk sekmesi: sol renk kartı, sağ cihazlar kartı
+        s_renk = tk.Frame(govde, bg=BG)
+        s_renk.grid(row=0, column=0, sticky="nsew")
+        s_renk.columnconfigure(0, weight=1, uniform="skol1")
+        s_renk.columnconfigure(1, weight=1, uniform="skol1")
+        s_renk.rowconfigure(0, weight=1)
+        renk_sol = tk.Frame(s_renk, bg=BG)
+        renk_sol.grid(row=0, column=0, sticky="nsew", padx=(0, S(10)))
+        renk_sag = tk.Frame(s_renk, bg=BG)
+        renk_sag.grid(row=0, column=1, sticky="nsew", padx=(S(10), 0))
+        self._kur_renk_karti(renk_sol)
+        self._kur_cihaz_karti(renk_sag)
+
+        # 2) Temalar & Efektler sekmesi
+        s_tema = tk.Frame(govde, bg=BG)
+        s_tema.grid(row=0, column=0, sticky="nsew")
+        s_tema.columnconfigure(0, weight=6, uniform="skol2")
+        s_tema.columnconfigure(1, weight=5, uniform="skol2")
+        s_tema.rowconfigure(0, weight=1)
+        tema_sol = tk.Frame(s_tema, bg=BG)
+        tema_sol.grid(row=0, column=0, sticky="nsew", padx=(0, S(10)))
+        tema_sag = tk.Frame(s_tema, bg=BG)
+        tema_sag.grid(row=0, column=1, sticky="nsew", padx=(S(10), 0))
+        self._kur_tema_karti(tema_sol)
+        self._kur_efekt_karti(tema_sag)
+
+        # 3) Ekran & Ambiyans sekmesi
+        s_ekran = tk.Frame(govde, bg=BG)
+        s_ekran.grid(row=0, column=0, sticky="nsew")
+        s_ekran.columnconfigure(0, weight=1, uniform="skol3")
+        s_ekran.columnconfigure(1, weight=1, uniform="skol3")
+        s_ekran.rowconfigure(0, weight=1)
+        ekran_sol = tk.Frame(s_ekran, bg=BG)
+        ekran_sol.grid(row=0, column=0, sticky="nsew", padx=(0, S(10)))
+        ekran_sag = tk.Frame(s_ekran, bg=BG)
+        ekran_sag.grid(row=0, column=1, sticky="nsew", padx=(S(10), 0))
+        self._kur_ekran_karti(ekran_sol)
+        self._kur_ambiyans_karti(ekran_sag)
+
+        self._sekme_cerceveleri = {"renk": s_renk, "temalar": s_tema, "ekran": s_ekran}
+        self._sekme_guncelle()
 
         # ---- alt bilgi çubuğu
         alt = tk.Frame(kok, bg=BG)
@@ -2716,6 +2754,7 @@ class KontrolUygulamasi:
         self._amb_arayuz_guncelle()
         self._playlist_dugmesini_guncelle()
         self._guncelleme_arayuz_guncelle()
+        self._sekme_guncelle()
         try:
             self.lbl_efekt_hiz.config(text=str(self.efekt_hiz))
             self.lbl_tema_hiz.config(text=f"{self.tema_hiz:.2f}×")
@@ -2812,21 +2851,19 @@ class KontrolUygulamasi:
         self._sahne_dugmelerini_yenile()
         self._playlist_dugmesini_guncelle()
 
-    # --- Işık kartı ---------------------------------------------------------
+    # --- Güç + parlaklık şeridi --------------------------------------------
 
-    def _kur_isik_karti(self, ebeveyn) -> None:
-        dis, ic = self._kart(ebeveyn, T("Işık", "Light"),
-                             T("aç / kapat · parlaklık · kasa, klavye, fare RGB",
-                               "on / off · brightness · case, keyboard, mouse RGB"))
-        dis.pack(fill="x", pady=(0, S(8)))
-        satir = tk.Frame(ic, bg=CARD)
-        satir.pack(fill="x")
-        self.btn_guc = Dugme(satir, metin=T("Işıkları Kapat", "Turn Lights Off"),
+    def _kur_guc_karti(self, ebeveyn) -> None:
+        dis = YuvarlakKart(ebeveyn, bg=BG, dolgu=CARD, cizgi=BORDER, yaricap=16,
+                           ic_bosluk=(16, 8))
+        dis.pack(fill="x", padx=S(20), pady=(0, S(8)))
+        ic = dis.ic
+        self.btn_guc = Dugme(ic, metin=T("Işıkları Kapat", "Turn Lights Off"),
                              komut=self._guc_degistir, bg=CARD,
                              renk="#262e40", hover="#323c54", yazi=FG, kenar=BORDER,
-                             font=f_g(10, True), yukseklik=36, genislik=150)
+                             font=f_g(10, True), yukseklik=34, genislik=140)
         self.btn_guc.pack(side="left")
-        par = tk.Frame(satir, bg=CARD)
+        par = tk.Frame(ic, bg=CARD)
         par.pack(side="left", fill="x", expand=True, padx=(S(14), 0))
         ust = tk.Frame(par, bg=CARD)
         ust.pack(fill="x")
@@ -2839,6 +2876,64 @@ class KontrolUygulamasi:
                                       komut=self._parlaklik_degisti, renk=ACCENT,
                                       bg=CARD, genislik=180)
         self.kay_parlaklik.pack(fill="x", pady=(S(1), 0))
+
+    # --- Sekme çubuğu -------------------------------------------------------
+
+    def _kur_sekme_cubugu(self, ebeveyn) -> None:
+        dis = YuvarlakKart(ebeveyn, bg=BG, dolgu=CARD, cizgi=BORDER, yaricap=16,
+                           ic_bosluk=(10, 8))
+        dis.pack(fill="x", padx=S(20), pady=(0, S(8)))
+        ic = dis.ic
+        self._sekme_dugmeleri: dict[str, Dugme] = {}
+        sekmeler = (
+            ("renk", T("Renk", "Color")),
+            ("temalar", T("Temalar & Efektler", "Themes & Effects")),
+            ("ekran", T("Ekran & Ambiyans", "Screen & Ambience")),
+        )
+        for sid, ad in sekmeler:
+            b = Dugme(ic, metin=ad, komut=lambda s=sid: self._sekme_sec(s),
+                      bg=CARD, renk=CARD2, hover=CARD3, yazi=MUTED, kenar=BORDER,
+                      font=f_g(9, True), yukseklik=32, px=16, yaricap=10)
+            b.pack(side="left", padx=(0, S(6)))
+            self._sekme_dugmeleri[sid] = b
+
+    def _sekme_sec(self, sid: str) -> None:
+        if sid not in ("renk", "temalar", "ekran"):
+            return
+        if getattr(self, "_aktif_sekme", "renk") == sid:
+            return
+        self._aktif_sekme = sid
+        self._sekme_guncelle()
+
+    def _sekme_guncelle(self, yukselt: bool = True) -> None:
+        aktif = getattr(self, "_aktif_sekme", "renk")
+        for sid, b in getattr(self, "_sekme_dugmeleri", {}).items():
+            try:
+                if sid == aktif:
+                    b.sec(True, renk_sec=ACCENT_DIM, hover_sec=ACCENT_DIM_HOVER,
+                          yazi_sec="#dcd9ff", kenar_sec=ACCENT, renk=CARD2,
+                          hover=CARD3, yazi=MUTED, kenar=BORDER)
+                else:
+                    b.sec(False, renk_sec=ACCENT_DIM, hover_sec=ACCENT_DIM_HOVER,
+                          yazi_sec="#dcd9ff", kenar_sec=ACCENT, renk=CARD2,
+                          hover=CARD3, yazi=MUTED, kenar=BORDER)
+            except Exception:
+                pass
+        if yukselt:
+            cerceve = getattr(self, "_sekme_cerceveleri", {}).get(aktif)
+            if cerceve is not None:
+                try:
+                    cerceve.tkraise()
+                except Exception:
+                    pass
+
+    # --- Cihazlar kartı (kasa · klavye · fare) ------------------------------
+
+    def _kur_cihaz_karti(self, ebeveyn) -> None:
+        dis, ic = self._kart(ebeveyn, T("Cihazlar", "Devices"),
+                             T("kasa · klavye · fare RGB",
+                               "case · keyboard · mouse RGB"))
+        dis.pack(fill="x", pady=(0, S(8)))
 
         # kasa ışıkları (OpenRGB): durum + aç/kapat + şeridi takip et
         kasa_satir = tk.Frame(ic, bg=CARD)
@@ -2903,6 +2998,9 @@ class KontrolUygulamasi:
                     T("Klavye tuş ışıkları şeridin canlı rengini takip eder (sabit renk modu)",
                       "Keyboard backlight follows the strip's live color (solid color mode)"))
         self._cevre_butonlari_guncelle()
+        tk.Label(ic, text=T("OpenRGB cihaz eşlemesi: Ayarlar → Cihazlar",
+                            "OpenRGB device mapping: Settings → Devices"),
+                 bg=CARD, fg=DIM, font=f_g(8), anchor="w").pack(fill="x", pady=(S(8), 0))
 
     # --- Renk kartı ---------------------------------------------------------
 
