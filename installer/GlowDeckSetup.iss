@@ -81,6 +81,7 @@ Filename: "{app}\{#UygulamaExe}"; Description: "{cm:BaslatAciklama}"; WorkingDir
 
 [UninstallRun]
 Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN GlowDeckAmbiyans /F"; Flags: runhidden; RunOnceId: "GlowDeckAmbiyansGorev"
+Filename: "{sys}\schtasks.exe"; Parameters: "/Delete /TN GlowDeckTepsi /F"; Flags: runhidden; RunOnceId: "GlowDeckTepsiGorev"
 
 [UninstallDelete]
 Type: files; Name: "{app}\control-settings.json"
