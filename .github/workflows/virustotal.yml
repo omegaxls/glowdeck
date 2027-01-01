@@ -1,11 +1,10 @@
 name: VirusTotal
 
-# Her GitHub sürümü yayınlandığında (veya elle çalıştırıldığında) sürümdeki .exe
-# dosyalarını VirusTotal'de tarar ve sonuçları VTRESULTS.md'ye işleyip main'e commit eder.
+# release.yml sürümü yayınladıktan sonra bu iş akışını etiketle tetikler; elle de
+# çalıştırılabilir. Sürümdeki .exe dosyalarını VirusTotal'de tarar ve sonuçları
+# VTRESULTS.md'ye işleyip main'e commit eder.
 # Gerekli secret: VT_API_KEY (ücretsiz VirusTotal API anahtarı).
 on:
-  release:
-    types: [published]
   workflow_dispatch:
     inputs:
       tag:
