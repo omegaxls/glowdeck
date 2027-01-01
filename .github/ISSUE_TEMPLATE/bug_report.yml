@@ -1,0 +1,60 @@
+name: Bug report / Hata bildirimi
+description: Something is not working in GlowDeck / GlowDeck'te bir şey çalışmıyor
+title: "[Bug] "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for reporting a bug! / Hata bildirdiğin için teşekkürler!
+        Please fill in as much as you can; Windows version, device models and the last lines of `control.log` help a lot. /
+        Mümkün olduğunca doldur; Windows sürümü, cihaz modelleri ve `control.log` son satırları çok yardımcı olur.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened? / Ne oldu?
+      description: What did you expect and what happened instead? / Ne bekliyordun, ne oldu?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce / Nasıl tekrarlanır?
+      placeholder: |
+        1. Open GlowDeck...
+        2. Select...
+        3. See...
+  - type: input
+    id: version
+    attributes:
+      label: GlowDeck version / sürümü
+      placeholder: "1.2.0 / 1.2.0-beta.1"
+    validations:
+      required: true
+  - type: input
+    id: windows
+    attributes:
+      label: Windows version
+      placeholder: "Windows 11 24H2 (26100)"
+  - type: input
+    id: devices
+    attributes:
+      label: Devices / Cihazlar
+      description: LED strip, case (OpenRGB), keyboard, mouse models / LED şerit, kasa (OpenRGB), klavye, fare modelleri
+      placeholder: "GATT--DEMO strip, ASRock Monster Semruk Z790, AJAZZ AK820 Pro, Pusat Ghost Pro"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Logs / Loglar
+      description: Last 30-50 lines of `control.log` (and `ambience.log` if relevant). Remove anything private first. / `control.log` son 30-50 satır (gerekiyorsa `ambience.log`). Özel bilgileri önce sil.
+      render: text
+  - type: dropdown
+    id: install
+    attributes:
+      label: How did you install it? / Nasıl kurdun?
+      options:
+        - Installer (GlowDeckSetup)
+        - Portable GlowDeck.exe
+        - Run from source
+    validations:
+      required: true
