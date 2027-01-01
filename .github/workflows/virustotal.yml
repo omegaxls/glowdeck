@@ -1,0 +1,75 @@
+name: VirusTotal
+
+# Her GitHub sürümü yayınlandığında (veya elle çalıştırıldığında) sürümdeki .exe
+# dosyalarını VirusTotal'de tarar ve sonuçları VTRESULTS.md'ye işleyip main'e commit eder.
+# Gerekli secret: VT_API_KEY (ücretsiz VirusTotal API anahtarı).
+on:
+  release:
+    types: [published]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Taranacak sürüm etiketi (ör. v1.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  virustotal:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout main
+        uses: actions/checkout@v4
+        with:
+          ref: main
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Resolve release tag
+        id: tag
+        env:
+          EVENT_TAG: ${{ github.event.release.tag_name }}
+          INPUT_TAG: ${{ inputs.tag }}
+        run: |
+          TAG="${EVENT_TAG:-$INPUT_TAG}"
+          if [ -z "$TAG" ]; then echo "::error::Sürüm etiketi belirlenemedi"; exit 1; fi
+          echo "value=$TAG" >> "$GITHUB_OUTPUT"
+
+      - name: Download release executables
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          mkdir -p vt-assets
+          gh release download "$TAG" --dir vt-assets --pattern "*.exe" || true
+          ls -la vt-assets
+
+      - name: Scan on VirusTotal and update VTRESULTS.md
+        env:
+          VT_API_KEY: ${{ secrets.VT_API_KEY }}
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          if [ -z "$VT_API_KEY" ]; then
+            echo "::error::VT_API_KEY secret ayarlı değil. Settings → Secrets and variables → Actions bölümüne ücretsiz VirusTotal API anahtarını ekleyin."
+            exit 1
+          fi
+          python scripts/virustotal_report.py --dir vt-assets --tag "$TAG" --out VTRESULTS.md
+
+      - name: Commit results
+        env:
+          TAG: ${{ steps.tag.outputs.value }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add VTRESULTS.md
+          if git diff --cached --quiet; then
+            echo "VTRESULTS.md değişmedi"
+          else
+            git commit -m "docs: update VirusTotal results for $TAG"
+            git push origin HEAD:main
+          fi
