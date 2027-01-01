@@ -65,10 +65,12 @@ switch between **Turkish / English** at runtime from the header.
   `openrgb_case_device`, `openrgb_keyboard_device`, `openrgb_mouse_device`). The keyboard/mouse
   sync toggles and the full-exit off apply to them as well, and the native AJAZZ/Pusat HID drivers
   keep working alongside OpenRGB.
-- **Solid color motion:** **Nefes (Breath)** — soft 4.8 s brighten/fade (16–100%); **Derin Nefes
-  (Deep Breath)** — slower, deeper 8.4 s breath (6–100%); **Nabız (Pulse)** — double-beat 1.6 s
-  heartbeat; **Mum (Candle)** — soft flickering candle light in a seamless 6 s loop (no flash at
-  the loop wrap). They animate the selected solid
+- **Solid color motion:** four seamless soft loops (no jump or flash when a loop wraps; each
+  starts at a comfortable level and keeps a floor of at least 16% so the strip does not flicker at
+  low PWM): **Nefes (Breath)** — soft 4.8 s brighten/fade (24–100%, starts at peak); **Derin Nefes
+  (Deep Breath)** — slower, deeper 8.4 s breath with soft holds (16–100%, starts at peak);
+  **Nabız (Pulse)** — double-beat 1.6 s heartbeat (16–100%, two smooth bumps); **Mum (Candle)** —
+  soft flickering candle light in a seamless 6 s loop. They animate the selected solid
   color's brightness (hue/saturation stay the same). Picking another color while a motion is active
   keeps it running with the new color; the theme speed slider (0.5×–2.0×) applies; pressing the
   active button again or **Back to solid color** stops it. Saved in scenes and on exit.

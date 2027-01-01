@@ -275,26 +275,42 @@ def hesapla(tema_id: str, t: float) -> tuple[float, float, float]:
 # Seçili sabit rengin (hue, sat) üzerinde parlaklığı oynatır; tema hızı (tema_hiz) geçerlidir.
 
 def anim_nefes(t: float, h: float, s: float) -> tuple[float, float, float]:
-    """Nefes — yumuşak al/ver (4.8 sn)."""
-    p = 0.5 - 0.5 * math.cos(TAU * t / 4.8)
-    return h, s, 16.0 + 84.0 * p
+    """Nefes — yumuşak al/ver, kesintisiz 4.8 sn döngü.
+
+    Tepe noktasından (t=0) başlar; değer ve eğim döngü sınırında (t=4.8) aynıdır.
+    Taban %24: çok düşük PWM seviyelerinde şeridin pır pır etmesini önler.
+    """
+    w = TAU / 4.8
+    p = 0.5 + 0.5 * math.cos(w * t)
+    return h, s, 24.0 + 76.0 * p
 
 
 def anim_derin(t: float, h: float, s: float) -> tuple[float, float, float]:
-    """Derin Nefes — yavaş ve koyu (8.4 sn)."""
-    p = 0.5 - 0.5 * math.cos(TAU * t / 8.4)
+    """Derin Nefes — yavaş, koyu, kesintisiz 8.4 sn yumuşak döngü.
+
+    Tepe noktasından (t=0) başlar; smoothstep uçlarda yumuşak duraklama verir.
+    Taban %16: başlangıçtaki düşük parlaklık pır pırtısını önler.
+    """
+    w = TAU / 8.4
+    p = 0.5 + 0.5 * math.cos(w * t)
     p = p * p * (3.0 - 2.0 * p)
-    return h, s, 6.0 + 94.0 * p
+    return h, s, 16.0 + 84.0 * p
 
 
 def anim_nabiz(t: float, h: float, s: float) -> tuple[float, float, float]:
-    """Nabız — çift vuruşlu kalp atışı (1.6 sn)."""
+    """Nabız — çift vuruşlu kalp atışı, kesintisiz 1.6 sn döngü.
+
+    Her vuruş kendi içinde yumuşakça yükselip sıfıra dönen (değer ve eğim sıfır)
+    kosinüs tümseğidir; döngü sınırında (t=1.6) taban parlaklıkta kesintisiz birleşir.
+    Taban %16: düşük PWM pır pırtısı olmaz.
+    """
     p = (t / 1.6) % 1.0
     v = 0.0
-    for merkez, gen, guc in ((0.10, 0.055, 1.0), (0.30, 0.065, 0.62)):
+    for merkez, gen, guc in ((0.12, 0.12, 1.0), (0.34, 0.10, 0.62)):
         d = (p - merkez) / gen
-        v = max(v, guc * math.exp(-d * d))
-    return h, s, 10.0 + 90.0 * v
+        if -1.0 < d < 1.0:
+            v = max(v, guc * (0.5 + 0.5 * math.cos(math.pi * d)))
+    return h, s, 16.0 + 84.0 * v
 
 
 def anim_mum(t: float, h: float, s: float) -> tuple[float, float, float]:
@@ -316,14 +332,14 @@ def anim_mum(t: float, h: float, s: float) -> tuple[float, float, float]:
 
 ANIMASYONLAR = [
     {"id": "breath", "ad": "Nefes", "ad_en": "Breath", "fonk": anim_nefes,
-     "aciklama": "Seçili renk yumuşakça parlar ve söner (4,8 sn)",
-     "aciklama_en": "The selected color softly brightens and fades (4.8 s)"},
+     "aciklama": "Seçili renk yumuşakça parlar ve söner (4,8 sn kesintisiz döngü)",
+     "aciklama_en": "The selected color softly brightens and fades (4.8 s seamless loop)"},
     {"id": "deep", "ad": "Derin Nefes", "ad_en": "Deep Breath", "fonk": anim_derin,
-     "aciklama": "Daha yavaş, daha koyu nefes (8,4 sn)",
-     "aciklama_en": "Slower, deeper breathing (8.4 s)"},
+     "aciklama": "Daha yavaş, daha koyu nefes (8,4 sn kesintisiz döngü)",
+     "aciklama_en": "Slower, deeper breathing (8.4 s seamless loop)"},
     {"id": "pulse", "ad": "Nabız", "ad_en": "Pulse", "fonk": anim_nabiz,
-     "aciklama": "Çift vuruşlu kalp atışı (1,6 sn)",
-     "aciklama_en": "Double-beat heartbeat (1.6 s)"},
+     "aciklama": "Çift vuruşlu kalp atışı (1,6 sn kesintisiz döngü)",
+     "aciklama_en": "Double-beat heartbeat (1.6 s seamless loop)"},
     {"id": "candle", "ad": "Mum", "ad_en": "Candle", "fonk": anim_mum,
      "aciklama": "Yumuşak, hafif titreşimli mum ışığı (6 sn'lik kesintisiz döngü)",
      "aciklama_en": "Soft, gently flickering candle light (6 s seamless loop)"},

@@ -218,7 +218,7 @@ def ayar_yukle() -> dict:
     if AYAR_DOSYA.exists():
         try:
             ham = json.loads(AYAR_DOSYA.read_text(encoding="utf-8"))
-            duzeltilmis = ayar_duzelt(ham)
+            duzeltilmis = ayar_duzelt(ham, VARSAYILAN)
             ayar.update(duzeltilmis)
             if isinstance(ham, dict) and duzeltilmis != ham:
                 # Eski Türkçe anahtar/mod adları İngilizce karşılıklarına taşındı; dosyayı güncelle.
