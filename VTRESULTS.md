@@ -13,6 +13,13 @@ otomatik güncellenir.
 > bilinen yanlış pozitifleridir; kaynak kod bu depodadır ve resmi sürümler SignPath Foundation ile
 > imzalanacaktır.
 
+## v1.2.0-beta.1 — 2027-01-01
+
+| File | Size (bytes) | SHA-256 | VirusTotal | Detections |
+|---|---|---|---|---|
+| `GlowDeck.exe` | 29,888,829 | `3CF83700F354BFF04507DCF13CE0D26EC575F552C23D7F4A83E4927E9AA43257` | [report](https://www.virustotal.com/gui/file/3cf83700f354bff04507dcf13ce0d26ec575f552c23d7f4a83e4927e9aa43257) | 3 / 74 (APEX: Malicious; Bkav: W32.Malware.2B412444; Microsoft: Trojan:Win32/Wacatac.B!ml) |
+| `GlowDeckSetup-1.2.0.exe` | 31,614,910 | `BEC73B3900114467C58B87AF7B5DC0EF0AEB2696B51BBAB9DA46ACC6D4D46585` | [report](https://www.virustotal.com/gui/file/bec73b3900114467c58b87af7b5dc0ef0aeb2696b51bbab9da46acc6d4d46585) | 2 / 74 (DeepInstinct: MALICIOUS; Microsoft: Trojan:Win32/Wacatac.B!ml) |
+
 ## 1.2.0 development build — 2027-01-01
 
 | File | Size (bytes) | SHA-256 | VirusTotal | Detections |
