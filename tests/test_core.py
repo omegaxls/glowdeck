@@ -290,6 +290,45 @@ class BleIsciTestleri(unittest.TestCase):
         self.assertEqual(cw.BleKontrol(None, {"parlaklik": 250}).snapshot()["parlaklik"], 100)
         self.assertEqual(cw.BleKontrol(None, {"parlaklik": -5}).snapshot()["parlaklik"], 1)
 
+    def test_anim_kare_renk_degisimini_guvenilir_yazar(self):
+        import asyncio
+        import control_worker as cw
+        from strip import build_color_hs
+
+        class SahteCihaz:
+            def __init__(self):
+                self.frames = []
+
+            async def _write(self, frame, response=None):
+                self.frames.append((frame, response))
+
+        b = cw.BleKontrol(None, {"tur": "anim", "anim": "candle", "rgb": [255, 84, 0]})
+        dev = SahteCihaz()
+        asyncio.run(b._anim_kare(dev, zorla=True))
+        eski_renk = build_color_hs(b.h, b.s)
+        # Başlangıçta renk çerçevesi tekrarlı (2 kez) gider; parlaklık da tekrarlı gider
+        self.assertEqual(sum(1 for f, _r in dev.frames if f == eski_renk), 2)
+        dev.frames.clear()
+
+        # Hareket sürerken yeni renk seçilir
+        b.komut_gonder("renk", 150, 255, 64)
+        kuyruk, b._kuyruk = b._kuyruk, []
+
+        async def isle():
+            for k in kuyruk:
+                await b._komut(dev, k)
+
+        asyncio.run(isle())
+        yeni_renk = build_color_hs(b.h, b.s)
+        self.assertNotEqual(yeni_renk, eski_renk)
+        # Yeni renk tek yanıtsız yazılmaz; tekrarlı olarak yazılır
+        self.assertEqual(sum(1 for f, _r in dev.frames if f == yeni_renk), 2)
+
+        # Aynı renkle sonraki animasyon karesi gereksiz renk çerçevesi yazmaz
+        dev.frames.clear()
+        asyncio.run(b._anim_kare(dev))
+        self.assertEqual(sum(1 for f, _r in dev.frames if f == yeni_renk), 0)
+
     def test_komut_kuyrugu_ve_birak(self):
         import control_worker as cw
         b = cw.BleKontrol(None, {})
