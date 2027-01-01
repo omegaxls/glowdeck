@@ -112,6 +112,37 @@ class AnimasyonTestleri(unittest.TestCase):
             maks = max(maks, abs(b - a))
         self.assertLess(maks, 2.5)
 
+    def test_tum_hareketler_yumusak_dongu(self):
+        donemler = {"breath": 4.8, "deep": 8.4, "pulse": 1.6, "candle": 6.0}
+        maks_adim = {"breath": 1.5, "deep": 1.5, "pulse": 8.0, "candle": 1.0}
+        for anim, periyot in donemler.items():
+            with self.subTest(anim=anim):
+                p0 = themes.anim_hesapla(anim, 0.0, 30.0, 800.0)[2]
+                pP = themes.anim_hesapla(anim, periyot, 30.0, 800.0)[2]
+                self.assertAlmostEqual(p0, pP, places=9)
+                # Döngü ekini 30 fps kare adımıyla aşarken sıçrama yok
+                once = themes.anim_hesapla(anim, periyot - 1.0 / 30.0, 30.0, 800.0)[2]
+                sonra = themes.anim_hesapla(anim, periyot + 1.0 / 30.0, 30.0, 800.0)[2]
+                self.assertLess(abs(sonra - once), maks_adim[anim] + 2.0)
+                # 120 Hz'de en büyük kare adımı sınırlı (ani parlama/flaş yok)
+                maks = 0.0
+                en_az = 100.0
+                for i in range(1, int(periyot * 120)):
+                    a = themes.anim_hesapla(anim, (i - 1) / 120.0, 30.0, 800.0)[2]
+                    b = themes.anim_hesapla(anim, i / 120.0, 30.0, 800.0)[2]
+                    maks = max(maks, abs(b - a))
+                    en_az = min(en_az, b)
+                self.assertLess(maks, maks_adim[anim])
+                # Hiçbir noktada düşük PWM pır pırtısına yol açacak kadar karanlık değil
+                self.assertGreaterEqual(en_az, 15.9)
+                self.assertGreaterEqual(p0, 15.9)
+
+    def test_nefes_ve_derin_tepeden_baslar(self):
+        for anim in ("breath", "deep"):
+            self.assertAlmostEqual(themes.anim_hesapla(anim, 0.0, 30.0, 800.0)[2], 100.0, places=6)
+        # Derin Nefes, Nefes'ten daha koyu tabana sahip
+        self.assertLess(themes.anim_derin(4.2, 30.0, 800.0)[2], themes.anim_nefes(2.4, 30.0, 800.0)[2])
+
 
 class SahneTestleri(unittest.TestCase):
     def test_anim_sahnesi_korunur(self):

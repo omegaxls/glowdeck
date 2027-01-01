@@ -117,14 +117,120 @@ class AyarDuzeltTestleri(unittest.TestCase):
         self.assertEqual(e["mode"], "window")
         self.assertEqual(e["autostart_mode"], "edge")
 
-    def test_autostart_mode_none_oldugu_gibi_kalir(self):
+    def test_autostart_mode_none_varsayilana_duser(self):
         e = ss.ayar_duzelt({"autostart_mode": None})
-        self.assertIsNone(e["autostart_mode"])
+        self.assertEqual(e["autostart_mode"], "window")
+        self.assertEqual(ss.ayar_duzelt({"autostart_mode": "bilinmeyen"})["autostart_mode"], "window")
+        self.assertEqual(ss.ayar_duzelt({"mode": None})["mode"], "window")
+        self.assertEqual(ss.ayar_duzelt({"mode": "xyz"})["mode"], "window")
 
     def test_music_source_normalize_edilir(self):
         self.assertEqual(ss.ayar_duzelt({"music_source": "girdi"})["music_source"], "input")
         self.assertEqual(ss.ayar_duzelt({"music_source": "Loopback"})["music_source"], "loopback")
         self.assertEqual(ss.ayar_duzelt({"music_source": None})["music_source"], "loopback")
+
+
+class DogrulamaTestleri(unittest.TestCase):
+    def test_sozluk_olmayan_girdi_guvenli(self):
+        for deger in ([1, 2], "metin", 5, 3.14, True):
+            with self.subTest(deger=deger):
+                self.assertEqual(ss.ayar_duzelt(deger), {})
+
+    def test_bilinmeyen_mod_ve_kaynak_varsayilana_duser(self):
+        self.assertEqual(ss.mod_duzelt("xyz"), "window")
+        self.assertEqual(ss.mod_duzelt("xyz", ""), "")
+        self.assertEqual(ss.mod_duzelt(123), "window")
+        self.assertEqual(ss.kaynak_duzelt("hoparlor"), "loopback")
+        self.assertEqual(ss.kaynak_duzelt(123), "loopback")
+
+    def test_yeni_anahtar_none_ise_eski_deger_kullanilir(self):
+        e = ss.ayar_duzelt({"brightness": None, "parlaklik": 20})
+        self.assertEqual(e["brightness"], 20)
+        self.assertNotIn("parlaklik", e)
+        # yeni anahtar geçerliyse yine o kazanır
+        e = ss.ayar_duzelt({"brightness": 80, "parlaklik": 20})
+        self.assertEqual(e["brightness"], 80)
+
+    def test_sayilar_araliga_kirpilir_ve_tip_dogrulanir(self):
+        durumlar = [
+            ({"brightness": 150}, "brightness", 100),
+            ({"brightness": -5}, "brightness", 0),
+            ({"brightness": "abc"}, "brightness", 100),
+            ({"brightness": True}, "brightness", 100),
+            ({"fps": 0}, "fps", 1),
+            ({"fps": 99}, "fps", 60),
+            ({"fps": "30"}, "fps", 30),
+            ({"fps": 30.6}, "fps", 31),
+            ({"fps_game": 1}, "fps_game", 1),
+            ({"fps_game": 500}, "fps_game", 60),
+            ({"saturation": 5}, "saturation", 2.0),
+            ({"saturation": 0.1}, "saturation", 1.0),
+            ({"saturation": "1.5"}, "saturation", 1.5),
+            ({"smoothing": 0}, "smoothing", 0.1),
+            ({"smoothing": 2}, "smoothing", 1.0),
+            ({"smoothing": None}, "smoothing", 0.45),
+            ({"min_brightness": 0}, "min_brightness", 1),
+            ({"min_brightness": 500}, "min_brightness", 100),
+            ({"threshold": -3}, "threshold", 0),
+            ({"threshold": 999}, "threshold", 255),
+            ({"reconnect_seconds": 0}, "reconnect_seconds", 1),
+            ({"reconnect_seconds": 999}, "reconnect_seconds", 60),
+            ({"reconnect_seconds": "hizli"}, "reconnect_seconds", 3),
+            ({"monitor": -1}, "monitor", 0),
+            ({"monitor": 99}, "monitor", 8),
+            ({"monitor": "2"}, "monitor", 2),
+        ]
+        for ham, anahtar, beklenen in durumlar:
+            with self.subTest(ham=ham):
+                self.assertEqual(ss.ayar_duzelt(ham)[anahtar], beklenen)
+
+    def test_bayraklar_guvenle_donusturulur(self):
+        self.assertIs(ss.ayar_duzelt({"full_brightness": "false"})["full_brightness"], False)
+        self.assertIs(ss.ayar_duzelt({"full_brightness": "true"})["full_brightness"], True)
+        self.assertIs(ss.ayar_duzelt({"turn_off_on_exit": 1})["turn_off_on_exit"], True)
+        self.assertIs(ss.ayar_duzelt({"turn_off_on_exit": 0})["turn_off_on_exit"], False)
+        self.assertIs(ss.ayar_duzelt({"turn_off_on_lock": "evet"})["turn_off_on_lock"], True)
+        self.assertIs(ss.ayar_duzelt({"turn_off_on_lock": "hayir"})["turn_off_on_lock"], False)
+        self.assertIs(ss.ayar_duzelt({"turn_off_on_exit": "belki"})["turn_off_on_exit"], False)
+        self.assertIs(ss.ayar_duzelt({"turn_off_on_lock": None})["turn_off_on_lock"], True)
+        self.assertIs(ss.ayar_duzelt({"full_brightness": None})["full_brightness"], True)
+
+    def test_metinler_guvenle_donusturulur(self):
+        self.assertEqual(ss.ayar_duzelt({"mac": None})["mac"], "")
+        self.assertEqual(ss.ayar_duzelt({"mac": 123})["mac"], "123")
+        self.assertEqual(ss.ayar_duzelt({"music_input": "  USB Mic  "})["music_input"], "USB Mic")
+        self.assertEqual(ss.ayar_duzelt({"openrgb_exe": None})["openrgb_exe"], "")
+
+    def test_varsayilan_verilince_eksikler_doldurulur(self):
+        e = ss.ayar_duzelt({"mode": "oyun", "brightness": 250}, ambience.VARSAYILAN)
+        self.assertEqual(set(e), set(ambience.VARSAYILAN))
+        self.assertEqual(e["mode"], "game")
+        self.assertEqual(e["brightness"], 100)
+        self.assertEqual(e["smoothing"], ambience.VARSAYILAN["smoothing"])
+        # bozuk girdi bile varsayılanların kopyasını döndürür
+        self.assertEqual(ss.ayar_duzelt(["bozuk"], ambience.VARSAYILAN), ambience.VARSAYILAN)
+        self.assertIsNot(ss.ayar_duzelt(None, ambience.VARSAYILAN), ambience.VARSAYILAN)
+
+    def test_ayar_yukle_eksik_anahtarlari_tamamlar(self):
+        import tempfile
+        eski_dosya = ambience.AYAR_DOSYA
+        try:
+            with tempfile.TemporaryDirectory() as d:
+                ambience.AYAR_DOSYA = Path(d) / "settings.json"
+                ambience.AYAR_DOSYA.write_text('{"mode": "oyun", "parlaklik": 55, "esik": 999}',
+                                               encoding="utf-8")
+                a = ambience.ayar_yukle()
+                self.assertEqual(a["mode"], "game")
+                self.assertEqual(a["brightness"], 55)
+                self.assertEqual(a["threshold"], 255)
+                self.assertEqual(a["fps"], ambience.VARSAYILAN["fps"])
+                self.assertEqual(a["autostart_mode"], "window")
+                # düzeltilmiş dosya İngilizce ve tam olarak geri yazılır
+                kayitli = json.loads(ambience.AYAR_DOSYA.read_text(encoding="utf-8"))
+                self.assertEqual(kayitli, a)
+                self.assertNotIn("parlaklik", kayitli)
+        finally:
+            ambience.AYAR_DOSYA = eski_dosya
 
 
 class SablonTestleri(unittest.TestCase):
