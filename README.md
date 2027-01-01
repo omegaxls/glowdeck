@@ -168,6 +168,8 @@ signing programme.
   the SHA-256 matches `SHA256SUMS.txt` from the same release.
 - **If it is not signed yet ("NotSigned"):** the release may still be in SignPath review; verify
   against `SHA256SUMS.txt` on the GitHub Release page and optionally scan the file on VirusTotal.
+- **VirusTotal:** scan results for every build (hashes, report links and heuristic detections) are
+  recorded in [VTRESULTS.md](VTRESULTS.md) and updated automatically after each release.
 - Click **More info → Run anyway** in the installer. Windows 11 Smart App Control may block the
   app until the signature is active.
 - The app only talks to the local BLE strip, the `127.0.0.1:6742` OpenRGB server and supported HID

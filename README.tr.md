@@ -172,6 +172,8 @@ virüs tespiti değildir. Resmi sürümler SignPath Foundation'ın ücretsiz imz
   ile aynıysa dosya güvenlidir.
 - **İmza henüz yoksa ("NotSigned"):** sürüm SignPath incelemesinde olabilir; dosyayı GitHub
   Releases sayfasındaki `SHA256SUMS.txt` ile doğrula, istersen VirusTotal'de tara.
+- **VirusTotal:** her derlemenin tarama sonuçları (hash'ler, rapor bağlantıları ve sezgisel
+  uyarılar) [VTRESULTS.md](VTRESULTS.md) dosyasında tutulur ve her sürümden sonra otomatik güncellenir.
 - Kurulumda **Ek bilgi → Yine de çalıştır** adımı yeterlidir. Windows 11 Smart App Control açıksa
   imza tamamlanana kadar engelleyebilir.
 - Program yalnızca yerel BLE şeridi, `127.0.0.1:6742` OpenRGB sunucusu ve desteklenen HID
