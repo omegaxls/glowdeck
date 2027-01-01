@@ -193,6 +193,12 @@ class TutarlilikTestleri(unittest.TestCase):
     def test_kaynak_esleme_gecerli_degerler(self):
         self.assertEqual(set(ss.ESKI_KAYNAKLAR.values()), {"input", "loopback"})
 
+    def test_sablon_autostart_modu_kod_varsayilaniyla_ayni(self):
+        # settings.default.json ile ambience.VARSAYILAN aynı otomatik başlatma modunu söylemeli
+        with SABLON_DOSYA.open(encoding="utf-8") as f:
+            sablon = json.load(f)
+        self.assertEqual(sablon["autostart_mode"], ambience.VARSAYILAN["autostart_mode"])
+
 
 if __name__ == "__main__":
     unittest.main()

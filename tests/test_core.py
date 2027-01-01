@@ -277,5 +277,39 @@ class BleIsciTestleri(unittest.TestCase):
         self.assertEqual(len(b._kuyruk), 1)
 
 
+class StilWidgetTestleri(unittest.TestCase):
+    def test_stil_olcek_ve_fontlar_canli(self):
+        import control_style as stil
+        import control_widgets as cw
+        eski = stil.OLCEK
+        try:
+            stil.OLCEK = 1.0
+            self.assertEqual(stil.S(100), 100)
+            self.assertEqual(stil.S(0), 1)
+            stil.OLCEK = 1.5
+            self.assertEqual(stil.S(100), 150)
+            px = stil.f_g(10)[1]
+            self.assertEqual(px, -max(6, int(round(10 * (96.0 / 72.0) * 1.5))))
+            self.assertEqual(stil.f_g(10)[0], stil.F_GOVDE)
+            self.assertEqual(stil.f_m(10, True)[2], "bold")
+        finally:
+            stil.OLCEK = eski
+        # control.py aynı stilleri ve widget sınıflarını sunar
+        self.assertIs(control.S, stil.S)
+        self.assertIs(control.Dugme, cw.Dugme)
+        self.assertIs(control.Pil, cw.Pil)
+        self.assertIs(control.Kaydirak, cw.Kaydirak)
+        self.assertIs(control.YuvarlakKart, cw.YuvarlakKart)
+        self.assertIs(control._Ipucu, cw._Ipucu)
+        self.assertIs(control._gradyan_ciz, cw._gradyan_ciz)
+
+    def test_karistir_yardimcisi(self):
+        import control_util as cu
+        self.assertEqual(cu._karistir((0, 0, 0), (100, 200, 50), 0.5), (50, 100, 25))
+        self.assertEqual(cu._karistir((10, 20, 30), (40, 50, 60), 0.0), (10, 20, 30))
+        self.assertEqual(cu._karistir((10, 20, 30), (40, 50, 60), 1.0), (40, 50, 60))
+        self.assertIs(control._karistir, cu._karistir)
+
+
 if __name__ == "__main__":
     unittest.main()
