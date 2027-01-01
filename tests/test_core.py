@@ -381,5 +381,94 @@ class StilWidgetTestleri(unittest.TestCase):
         self.assertIs(control._karistir, cu._karistir)
 
 
+class OpenRgbSunucuTestleri(unittest.TestCase):
+    def setUp(self):
+        self._eski = (case_lights._sunucu_pid, case_lights._sunucu_bekleme,
+                      case_lights._sunucu_son_deneme)
+        case_lights._sunucu_pid = None
+        case_lights._sunucu_bekleme = 0.0
+        case_lights._sunucu_son_deneme = 0.0
+
+    def tearDown(self):
+        (case_lights._sunucu_pid, case_lights._sunucu_bekleme,
+         case_lights._sunucu_son_deneme) = self._eski
+
+    def test_port_acik_orgb_el_sikismasi_gonderir(self):
+        gonderilen = []
+        sinif = self
+
+        class SahteSoket:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def settimeout(self, t):
+                sinif.timeout = t
+
+            def sendall(self, veri):
+                gonderilen.append(veri)
+
+            def recv(self, n):
+                return b"ORGB" + b"\x00" * 12
+
+        from unittest import mock
+        with mock.patch.object(case_lights.socket, "create_connection", return_value=SahteSoket()):
+            self.assertTrue(case_lights.port_acik())
+        self.assertTrue(gonderilen and gonderilen[0][:4] == b"ORGB")
+        with mock.patch.object(case_lights.socket, "create_connection", side_effect=OSError("yok")):
+            self.assertFalse(case_lights.port_acik())
+
+    def test_zaman_asiminda_openrgb_kapatilir_ve_geri_cekilir(self):
+        from unittest import mock
+        oldurulen = []
+        popen_sayisi = []
+
+        class SahteSurec:
+            pid = 4242
+
+            def poll(self):
+                return None
+
+            def wait(self, timeout=None):
+                return 0
+
+        def sahte_popen(*a, **k):
+            popen_sayisi.append(a)
+            return SahteSurec()
+
+        with mock.patch.object(case_lights, "port_acik", return_value=False), \
+             mock.patch.object(case_lights, "_port_dinleyen_pid", return_value=None), \
+             mock.patch.object(case_lights, "_openrgb_pidleri", return_value=[]), \
+             mock.patch.object(case_lights, "openrgb_yolu", return_value=Path("C:/sahte/OpenRGB.exe")), \
+             mock.patch.object(case_lights.subprocess, "Popen", side_effect=sahte_popen), \
+             mock.patch.object(case_lights, "_surec_oldur", side_effect=oldurulen.append):
+            self.assertFalse(case_lights.sunucu_hazirla(zaman_asimi=0.05))
+            self.assertEqual(oldurulen, [4242])
+            self.assertIsNone(case_lights._sunucu_pid)
+            self.assertEqual(case_lights._sunucu_bekleme, case_lights._SUNUCU_BEKLEME_ILK)
+            # Hemen ikinci deneme yeni OpenRGB.exe başlatmamalı
+            self.assertFalse(case_lights.sunucu_hazirla(zaman_asimi=0.05))
+            self.assertEqual(len(popen_sayisi), 1)
+
+    def test_takilmis_dinleyici_openrgb_kapatilir(self):
+        from unittest import mock
+        oldurulen = []
+
+        aramalar = iter([777, 777, None])
+
+        def sahte_dinleyen(port=case_lights.OPENRGB_PORT):
+            return next(aramalar, None)
+
+        with mock.patch.object(case_lights, "port_acik", return_value=False), \
+             mock.patch.object(case_lights, "_port_dinleyen_pid", side_effect=sahte_dinleyen), \
+             mock.patch.object(case_lights, "_openrgb_pidleri", return_value=[777]), \
+             mock.patch.object(case_lights, "_surec_oldur", side_effect=oldurulen.append), \
+             mock.patch.object(case_lights, "openrgb_yolu", return_value=None):
+            self.assertFalse(case_lights.sunucu_hazirla(zaman_asimi=0.05))
+        self.assertIn(777, oldurulen)
+
+
 if __name__ == "__main__":
     unittest.main()
