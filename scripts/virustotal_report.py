@@ -55,21 +55,37 @@ def sha256_hesapla(dosya: Path) -> str:
 
 def _istek(url: str, api_key: str, data: bytes | None = None, method: str | None = None,
            ek_basliklar: dict | None = None) -> dict:
-    req = urllib.request.Request(url, data=data, method=method)
-    req.add_header("x-apikey", api_key)
-    req.add_header("User-Agent", "GlowDeck-VT-Reporter/1.0")
-    for k, v in (ek_basliklar or {}).items():
-        req.add_header(k, v)
-    try:
-        with urllib.request.urlopen(req, timeout=180) as r:
-            return json.loads(r.read().decode("utf-8"))
-    except urllib.error.HTTPError as e:
-        govde = ""
+    son_hata: RuntimeError | None = None
+    for deneme in range(6):
+        req = urllib.request.Request(url, data=data, method=method)
+        req.add_header("x-apikey", api_key)
+        req.add_header("User-Agent", "GlowDeck-VT-Reporter/1.0")
+        for k, v in (ek_basliklar or {}).items():
+            req.add_header(k, v)
         try:
-            govde = e.read().decode("utf-8", "replace")[:400]
-        except Exception:
-            pass
-        raise RuntimeError(f"VirusTotal API hatası {e.code}: {govde or e.reason}") from e
+            with urllib.request.urlopen(req, timeout=180) as r:
+                return json.loads(r.read().decode("utf-8"))
+        except urllib.error.HTTPError as e:
+            govde = ""
+            try:
+                govde = e.read().decode("utf-8", "replace")[:400]
+            except Exception:
+                pass
+            son_hata = RuntimeError(f"VirusTotal API hatası {e.code}: {govde or e.reason}")
+            if e.code == 429:
+                bekle = 30.0
+                try:
+                    bekle = max(bekle, float(e.headers.get("Retry-After") or 0))
+                except Exception:
+                    pass
+                print(f"[BEKLE] VirusTotal hız limiti (429); {bekle:.0f} sn sonra tekrar denenecek", file=sys.stderr)
+                time.sleep(bekle)
+                continue
+            if e.code >= 500 and deneme < 5:
+                time.sleep(10 * (deneme + 1))
+                continue
+            raise son_hata from e
+    raise son_hata or RuntimeError("VirusTotal API isteği başarısız")
 
 
 def vt_yukle(api_key: str, dosya: Path) -> str:
@@ -87,7 +103,7 @@ def vt_yukle(api_key: str, dosya: Path) -> str:
     return yanit["data"]["id"]
 
 
-def vt_bekle(api_key: str, analysis_id: str, deneme: int = 60, ara: float = 5.0) -> dict:
+def vt_bekle(api_key: str, analysis_id: str, deneme: int = 60, ara: float = 15.0) -> dict:
     """Analiz tamamlanana kadar sorgular."""
     for i in range(max(1, deneme)):
         yanit = _istek(f"{API}/analyses/{analysis_id}", api_key)
@@ -152,7 +168,7 @@ def markdown_guncelle(metin: str, etiket: str, tarih: str, satirlar: list[dict])
 
 
 def tara(api_key: str, dosyalar: list[Path], etiket: str, tarih: str,
-         cikti: Path, bekleme: float = 5.0) -> list[dict]:
+         cikti: Path, bekleme: float = 15.0) -> list[dict]:
     satirlar = []
     for dosya in dosyalar:
         boyut = dosya.stat().st_size
@@ -182,7 +198,7 @@ def main(argv: list[str] | None = None) -> int:
     p.add_argument("--out", default="VTRESULTS.md", help="Sonuç markdown dosyası (varsayılan: VTRESULTS.md)")
     p.add_argument("--date", default=dt.date.today().isoformat(), help="Tarih (YYYY-AA-GG)")
     p.add_argument("--api-key", default=os.environ.get("VT_API_KEY", ""), help="VirusTotal API anahtarı (varsayılan: VT_API_KEY)")
-    p.add_argument("--poll", type=float, default=5.0, help="Analiz yoklama aralığı (sn)")
+    p.add_argument("--poll", type=float, default=15.0, help="Analiz yoklama aralığı (sn); ücretsiz API dakikada 4 istek")
     a = p.parse_args(argv)
     if not a.api_key:
         print("HATA: VT_API_KEY ayarlı değil. Ücretsiz anahtarını https://www.virustotal.com/gui/my-apikey adresinden alıp ortam değişkenine/GitHub secret'ına ekleyin.", file=sys.stderr)
