@@ -80,3 +80,7 @@ def durum_cevir(metin: str | None) -> str:
     if diller.dil_secili() == "en":
         return DURUM_EN.get(str(metin), str(metin))
     return str(metin)
+
+
+def _karistir(renk1, renk2, oran: float) -> tuple[int, int, int]:
+    return tuple(int(round(a + (b - a) * oran)) for a, b in zip(renk1, renk2))

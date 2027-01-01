@@ -12,7 +12,7 @@
     "threshold": 4,
     "turn_off_on_exit": false,
     "reconnect_seconds": 3,
-    "autostart_mode": "dune",
+    "autostart_mode": "window",
     "turn_off_on_lock": true,
     "music_source": "loopback",
     "music_input": "",
